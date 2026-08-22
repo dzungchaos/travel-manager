@@ -2,6 +2,7 @@ package com.selfutil.travelmanager.user.config;
 
 import com.selfutil.travelmanager.user.security.AdminKeyAuthFilter;
 import com.selfutil.travelmanager.user.security.JwtAuthenticationFilter;
+import com.selfutil.travelmanager.user.security.RateLimitFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -20,10 +21,13 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final AdminKeyAuthFilter adminKeyAuthFilter;
+    private final RateLimitFilter rateLimitFilter;
 
-    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, AdminKeyAuthFilter adminKeyAuthFilter) {
+    public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter, AdminKeyAuthFilter adminKeyAuthFilter,
+                           RateLimitFilter rateLimitFilter) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.adminKeyAuthFilter = adminKeyAuthFilter;
+        this.rateLimitFilter = rateLimitFilter;
     }
 
     @Bean
@@ -48,6 +52,7 @@ public class SecurityConfig {
                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
                                 request -> true)
                 )
+                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(adminKeyAuthFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

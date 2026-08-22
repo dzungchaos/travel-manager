@@ -114,6 +114,7 @@ Tất cả endpoint dưới `/api/v1`. Trừ `/auth/**` và `/admin/**`, các en
 
 ## Trạng thái hiện tại
 
+- [x] **Rate limiting cho endpoint public** (2026-08-23, vá lỗ hổng): `RateLimitFilter` (Redis-backed, theo IP + path) cho `/auth/login` (10/15 phút), `/register` (5/giờ), `/forgot-password` (3/giờ). Verify thật qua Gateway: gọi liên tục, xác nhận 429 đúng ngưỡng. Xem `docs/ARCHITECTURE.md` §14.
 - [x] Khung project Maven (Spring Boot 4.1.0, Java 21) + cấu hình theo profile (`local`, `dev`).
 - [x] Entity/Repository cho `User`, `Friendship` + Flyway migration (`V1`–`V3`).
 - [x] Cấu hình nền: Security (stateless, BCrypt), JWT (access token) + refresh token ở Redis (revocable, rotation), admin key filter.
