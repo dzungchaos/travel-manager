@@ -112,4 +112,25 @@ class ExpenseExportServiceTest {
             assertThat(settlementRow.getCell(2).getNumericCellValue()).isEqualTo(150.00);
         }
     }
+
+    @Test
+    void exportExcel_titleLooksLikeFormula_isEscapedWithLeadingQuote() throws IOException {
+        Expense expense = Expense.builder()
+                .id(101L).tripId(TRIP_ID).title("=cmd|'/c calc'!A1").amount(new BigDecimal("10.00")).currency("VND")
+                .category(ExpenseCategory.KHAC).paidBy(1L).spentAt(Instant.parse("2026-09-01T12:00:00Z"))
+                .build();
+        when(expenseRepository.findByTripId(TRIP_ID)).thenReturn(List.of(expense));
+        when(expenseSplitRepository.findByTripId(TRIP_ID)).thenReturn(List.of());
+        when(placeRepository.findByTripId(TRIP_ID)).thenReturn(List.of());
+        when(settlementService.settle(TRIP_ID, USER_ID, BEARER_TOKEN)).thenReturn(new SettlementResponse("VND", List.of()));
+
+        byte[] content = expenseExportService.exportExcel(TRIP_ID, USER_ID, BEARER_TOKEN);
+
+        try (Workbook workbook = WorkbookFactory.create(new ByteArrayInputStream(content))) {
+            Row expenseRow = workbook.getSheet("Chi tiêu").getRow(1);
+            // A raw "=..." cell value would be re-interpreted as a formula by Excel/LibreOffice —
+            // the leading single quote forces it to render as literal text instead.
+            assertThat(expenseRow.getCell(1).getStringCellValue()).startsWith("'=cmd");
+        }
+    }
 }

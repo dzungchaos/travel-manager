@@ -86,7 +86,7 @@ public class ExpenseExportService {
         Map<Long, List<ExpenseSplit>> splitsByExpenseId = expenseSplitRepository.findByTripId(tripId).stream()
                 .collect(Collectors.groupingBy(ExpenseSplit::getExpenseId));
         Map<Long, String> placeNames = placeRepository.findByTripId(tripId).stream()
-                .collect(Collectors.toMap(Place::getId, Place::getName));
+                .collect(Collectors.toMap(Place::getId, p -> sanitizeForExcel(p.getName())));
         Map<Long, String> displayNames = resolveDisplayNames(bearerToken, expenses, splitsByExpenseId);
         SettlementResponse settlement = settlementService.settle(tripId, userId, bearerToken);
 
@@ -114,7 +114,7 @@ public class ExpenseExportService {
                 id -> id,
                 id -> {
                     UserSummary summary = userServiceClient.getUser(bearerToken, id);
-                    return summary != null ? summary.displayName() : ("#" + id);
+                    return sanitizeForExcel(summary != null ? summary.displayName() : ("#" + id));
                 }));
     }
 
@@ -136,7 +136,7 @@ public class ExpenseExportService {
         for (Expense expense : expenses) {
             Row row = sheet.createRow(rowIndex++);
             row.createCell(0).setCellValue(DATE_TIME_FORMAT.format(expense.getSpentAt()));
-            row.createCell(1).setCellValue(expense.getTitle());
+            row.createCell(1).setCellValue(sanitizeForExcel(expense.getTitle()));
             row.createCell(2).setCellValue(expense.getAmount().doubleValue());
             row.createCell(3).setCellValue(expense.getCurrency());
             row.createCell(4).setCellValue(CATEGORY_LABELS.getOrDefault(expense.getCategory(), expense.getCategory().name()));
@@ -172,14 +172,29 @@ public class ExpenseExportService {
         int rowIndex = 1;
         for (SettlementTransaction transaction : settlement.transactions()) {
             Row row = sheet.createRow(rowIndex++);
-            row.createCell(0).setCellValue(transaction.fromDisplayName());
-            row.createCell(1).setCellValue(transaction.toDisplayName());
+            row.createCell(0).setCellValue(sanitizeForExcel(transaction.fromDisplayName()));
+            row.createCell(1).setCellValue(sanitizeForExcel(transaction.toDisplayName()));
             row.createCell(2).setCellValue(transaction.amount().doubleValue());
         }
 
         for (int i = 0; i < headers.length; i++) {
             sheet.autoSizeColumn(i);
         }
+    }
+
+    /**
+     * Neutralizes CSV/formula injection: Excel (and most spreadsheet software) treats a cell
+     * whose text starts with =, +, -, or @ as a formula to evaluate, even in a plain .xlsx —
+     * a value like {@code =cmd|'/c calc'!A1} typed as an expense title would otherwise execute
+     * when the exported file is opened. Prefixing with a single quote forces Excel to treat it
+     * as literal text. Applied to every user-controlled string written into a cell (expense
+     * title, place name, display name from user profile).
+     */
+    private static String sanitizeForExcel(String value) {
+        if (value != null && !value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0) {
+            return "'" + value;
+        }
+        return value;
     }
 
     private CellStyle headerStyle(Workbook workbook) {

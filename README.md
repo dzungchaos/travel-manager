@@ -81,6 +81,7 @@ Tất cả endpoint dưới `/api/v1`, đều yêu cầu `Authorization: Bearer 
 
 ## Trạng thái hiện tại
 
+- [x] **Vá CSV/Formula Injection ở xuất Excel** (2026-08-23): `ExpenseExportService` escape mọi chuỗi người dùng nhập bắt đầu bằng `=`/`+`/`-`/`@`. Verify thật: tạo khoản chi với title dạng công thức qua API thật, xuất Excel, kiểm tra XML bên trong file xác nhận đã escape. Xem `docs/ARCHITECTURE.md` §14.
 - [x] Khung project Maven (Spring Boot 4.1.0, Java 21) + cấu hình theo profile (`local`, `dev`).
 - [x] Entity/Repository cho `Trip`, `TripMember`, `Place`, `Expense`, `ExpenseSplit`, `TripNote` + Flyway migration (`V1`–`V7`).
 - [x] Cấu hình nền: Security (JWT resource-server verify-only, dùng chung secret với user-service), Redis, `RestClient` gọi sang user-service, `category-keywords.yml`.
