@@ -1,0 +1,22 @@
+# Optional/reference only — not used on the primary dev machine.
+#
+# PostgreSQL: the system design uses ONE shared PostgreSQL instance across all
+# services (separate schemas per service, see docs/CLAUDE.md §4.2), so it doesn't
+# belong in a per-repo compose file. On the primary dev machine, Postgres runs as
+# a native Windows service (see README.md) shared by user-service and trip-service.
+#
+# Redis: on the primary dev machine, Redis runs natively via a portable
+# redis-server.exe (already installed under C:\Users\dzung\tools\redis). This
+# container is kept only as a fallback if you'd rather run Redis via Docker instead.
+services:
+  redis:
+    image: redis:7
+    container_name: travel-manager-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - travel-manager-redis-data:/data
+
+volumes:
+  travel-manager-redis-data:

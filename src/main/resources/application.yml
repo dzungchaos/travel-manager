@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: user-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8281}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      # Disabled: Spring Data Redis's health check parses the `INFO` command output as
+      # java.util.Properties, which throws "Malformed \uxxxx encoding" against this
+      # Windows redis-server build (a field in INFO contains a literal backslash, e.g.
+      # a Windows path). Actual Redis connectivity is unaffected — verified directly via
+      # redis-cli PING/SET/GET. Revisit if upgrading Spring Boot/Spring Data Redis fixes it.
+      enabled: false
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-token-expiration-minutes: ${JWT_ACCESS_TOKEN_EXPIRATION_MINUTES:30}
+  refresh-token-expiration-days: ${JWT_REFRESH_TOKEN_EXPIRATION_DAYS:30}
+
+telegram:
+  bot-token: ${TELEGRAM_BOT_TOKEN:}
+  admin-chat-id: ${TELEGRAM_ADMIN_CHAT_ID:}
+
+admin:
+  api-key: ${ADMIN_API_KEY}
