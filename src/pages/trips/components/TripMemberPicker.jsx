@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { Avatar, Button, Empty, Input, List, message } from "antd";
+import { UserOutlined } from "@ant-design/icons";
+import * as friendApi from "../../../api/friendApi";
+import * as tripApi from "../../../api/tripApi";
+import { extractErrorMessage } from "../../../utils/errorMessage";
+
+export default function TripMemberPicker({ tripId, members, onMemberAdded }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [results, setResults] = useState(null);
+  const [searching, setSearching] = useState(false);
+  const [addingUserId, setAddingUserId] = useState(null);
+
+  const memberUserIds = new Set(members.map((m) => m.userId));
+
+  async function handleSearch(value) {
+    setSearching(true);
+    try {
+      const friends = await friendApi.searchFriends(value);
+      setResults(friends);
+    } catch (error) {
+      message.error(extractErrorMessage(error, "Không thể tìm kiếm bạn bè"));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function handleAdd(friendUserId) {
+    setAddingUserId(friendUserId);
+    try {
+      await tripApi.addTripMember(tripId, friendUserId);
+      message.success("Đã thêm thành viên");
+      onMemberAdded?.();
+    } catch (error) {
+      message.error(extractErrorMessage(error, "Không thể thêm thành viên (chỉ thêm được bạn bè)"));
+    } finally {
+      setAddingUserId(null);
+    }
+  }
+
+  return (
+    <div>
+      <Input.Search
+        placeholder="Tìm bạn bè theo tên để thêm vào chuyến đi"
+        value={searchTerm}
+        onChange={(e) => setSearchTerm(e.target.value)}
+        onSearch={handleSearch}
+        loading={searching}
+        style={{ marginBottom: 12 }}
+      />
+      {results && (
+        results.length === 0 ? (
+          <Empty description="Không tìm thấy bạn bè phù hợp" style={{ margin: "12px 0" }} />
+        ) : (
+          <List
+            size="small"
+            dataSource={results}
+            style={{ marginBottom: 12 }}
+            renderItem={(friend) => (
+              <List.Item
+                actions={[
+                  memberUserIds.has(friend.userId) ? (
+                    <span key="added" style={{ color: "#999" }}>Đã là thành viên</span>
+                  ) : (
+                    <Button
+                      key="add"
+                      type="link"
+                      loading={addingUserId === friend.userId}
+                      onClick={() => handleAdd(friend.userId)}
+                    >
+                      Thêm
+                    </Button>
+                  ),
+                ]}
+              >
+                <List.Item.Meta avatar={<Avatar icon={<UserOutlined />} />} title={friend.displayName} />
+              </List.Item>
+            )}
+          />
+        )
+      )}
+    </div>
+  );
+}
