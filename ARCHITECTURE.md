@@ -274,3 +274,13 @@ Xem sơ đồ đầy đủ tại `docs/CLAUDE.md` §7 (schema PostgreSQL tham kh
 - Route `/api/v1/admin/**` **không đi qua JWT filter** của Gateway — tự `user-service` gác cổng bằng header `X-Admin-Key`, tách biệt hoàn toàn khỏi luồng JWT thường.
 - `trip-service` **tự verify JWT** ở tầng resource server dù Gateway đã lọc trước — không tin tưởng tuyệt đối Gateway, phòng trường hợp gọi nhầm/test trực tiếp vào service.
 - Không phân quyền chi tiết trong phạm vi 1 chuyến đi (không có khái niệm "chủ sở hữu ghi chú/chi tiêu") — chủ đích đơn giản hóa cho app gia đình/bạn bè <50 người, độ tin cậy cao (xem `docs/CLAUDE.md` §1).
+
+## 14. Các lỗ hổng đã vá (2026-08-23)
+
+Phát hiện qua tự đánh giá bảo mật, đã vá và verify thật qua API thật (không chỉ unit test):
+
+- **CSV/Formula Injection khi xuất Excel**: `ExpenseExportService` giờ escape mọi chuỗi do người dùng nhập (tên khoản chi, tên địa điểm, displayName) bắt đầu bằng `=`, `+`, `-`, `@` bằng cách thêm `'` phía trước — nếu không, mở file trong Excel/LibreOffice có thể tự chạy công thức độc hại (VD tên khoản chi `=cmd|'/c calc'!A1`). Verify: tạo khoản chi thật với title dạng công thức qua API thật, xuất Excel, kiểm tra trực tiếp trong `sharedStrings.xml` của file `.xlsx` xác nhận cell đã có `'` phía trước.
+- **Không có rate limit ở các endpoint public**: thêm `RateLimitFilter` (Redis-backed, theo IP + path, fixed window) cho `/api/v1/auth/login` (10 lần/15 phút), `/register` (5 lần/giờ), `/forgot-password` (3 lần/giờ) — chặn brute-force mật khẩu và giảm khả năng khai thác hàng loạt lỗ hổng lộ số điện thoại đã đăng ký (mục dưới) mà không cần đổi UX của response 409. Verify: gọi `/auth/login` liên tục 11 lần qua Gateway thật, xác nhận 10 lần đầu qua (401 vì sai mật khẩu), lần 11 trả `429`.
+- **Gateway giờ truyền `X-Forwarded-For` đáng tin cậy xuống downstream**: trước đây `user-service` sau Gateway chỉ thấy IP loopback của chính Gateway cho mọi request — rate limit theo IP sẽ vô nghĩa (mọi client bị tính chung 1 IP). `ProxyForwardingFilter` giờ tự resolve IP client thật (ưu tiên `Cf-Connecting-Ip` do Cloudflare Edge set khi qua Tunnel → `X-Forwarded-For` sẵn có → `remoteAddr`) và **ghi đè** header trước khi forward — không tin blind theo `X-Forwarded-For` do chính client gửi lên (tránh giả mạo IP để né rate limit).
+
+**Chưa vá trong đợt này** (đã cân nhắc, không nằm trong 3 lỗ hổng được yêu cầu vá): JWT dùng chung 1 secret đối xứng cho cả 3 service, `X-Admin-Key` là secret tĩnh không xoay vòng, refresh token lưu `localStorage` ở web-app. Xem lại toàn bộ đánh giá nếu cần vá tiếp.
