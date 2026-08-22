@@ -60,6 +60,7 @@ curl http://localhost:8280/api/v1/users/me -H "Authorization: Bearer <token>"
 
 ## Trạng thái hiện tại
 
+- [x] **Truyền `X-Forwarded-For` đáng tin cậy xuống downstream** (2026-08-23, vá lỗ hổng): `ProxyForwardingFilter` tự resolve IP client thật (ưu tiên `Cf-Connecting-Ip` từ Cloudflare Edge → `X-Forwarded-For` sẵn có → `remoteAddr`) và ghi đè header trước khi forward — trước đây `user-service` chỉ thấy IP loopback của Gateway, khiến rate limit theo IP vô nghĩa. Xem `docs/ARCHITECTURE.md` §14.
 - [x] Khung project + reverse-proxy hoàn chỉnh (routing, JWT gatekeeping, CORS, xử lý lỗi downstream đồng nhất).
 - [x] Unit test (10 test): `RouteConfigTest` (định tuyến đúng prefix), `JwtAuthGlobalFilterTest` (token hợp lệ/hết hạn-sai chữ ký/thiếu token/route public — đúng yêu cầu CLAUDE.md).
 - [x] Verify thực tế: chạy cả 3 service cùng lúc, test qua Gateway toàn bộ luồng — register (public) → login → xem profile (protected, forward user-service) → tạo chuyến đi (protected, forward trip-service) → admin reset-password (bypass JWT, user-service tự chặn bằng `X-Admin-Key`) → route không tồn tại (404) → token thiếu/sai (401 ngay tại Gateway, không tới service đích).

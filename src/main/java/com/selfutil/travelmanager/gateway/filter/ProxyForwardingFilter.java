@@ -37,8 +37,11 @@ public class ProxyForwardingFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(ProxyForwardingFilter.class);
 
     // Hop-by-hop / connection-specific headers that must not be blindly copied between
-    // the client<->gateway and gateway<->downstream legs.
-    private static final Set<String> SKIP_REQUEST_HEADERS = Set.of("host", "content-length", "connection", "transfer-encoding");
+    // the client<->gateway and gateway<->downstream legs. x-forwarded-for is excluded here
+    // (not just skipped) because we recompute and set it ourselves below — a client could
+    // otherwise send its own X-Forwarded-For and spoof its way past downstream rate limiting.
+    private static final Set<String> SKIP_REQUEST_HEADERS =
+            Set.of("host", "content-length", "connection", "transfer-encoding", "x-forwarded-for");
     private static final Set<String> SKIP_RESPONSE_HEADERS = Set.of("content-length", "connection", "transfer-encoding");
 
     private final RouteConfig routeConfig;
@@ -78,6 +81,7 @@ public class ProxyForwardingFilter extends OncePerRequestFilter {
                     .method(HttpMethod.valueOf(request.getMethod()))
                     .uri(targetUri);
             copyRequestHeaders(request, requestSpec);
+            requestSpec.header("X-Forwarded-For", resolveClientIp(request));
 
             var downstreamResponse = requestSpec.body(requestBody)
                     .retrieve()
@@ -99,6 +103,26 @@ public class ProxyForwardingFilter extends OncePerRequestFilter {
             log.warn("{} {} -> 502 (downstream {} unreachable: {})", request.getMethod(), path, targetBaseUrl, e.getMessage());
             errorWriter.writeError(response, HttpStatus.BAD_GATEWAY, "Không thể kết nối tới service đích");
         }
+    }
+
+    /**
+     * Best-effort real client IP, forwarded downstream so services like user-service can
+     * rate-limit per-client instead of seeing every request as coming from this Gateway's own
+     * loopback connection. Priority: {@code Cf-Connecting-Ip} (set by Cloudflare's edge when
+     * traffic comes through the Cloudflare Tunnel — trustworthy, not client-settable) →
+     * first hop of an existing {@code X-Forwarded-For} (e.g. a local reverse proxy in dev) →
+     * the TCP-level remote address (direct connections, e.g. mobile app over LAN).
+     */
+    String resolveClientIp(HttpServletRequest request) {
+        String cfConnectingIp = request.getHeader("Cf-Connecting-Ip");
+        if (cfConnectingIp != null && !cfConnectingIp.isBlank()) {
+            return cfConnectingIp.trim();
+        }
+        String forwardedFor = request.getHeader("X-Forwarded-For");
+        if (forwardedFor != null && !forwardedFor.isBlank()) {
+            return forwardedFor.split(",")[0].trim();
+        }
+        return request.getRemoteAddr();
     }
 
     private void copyRequestHeaders(HttpServletRequest request, RestClient.RequestBodySpec requestSpec) {
