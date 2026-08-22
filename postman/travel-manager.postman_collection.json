@@ -1,0 +1,527 @@
+{
+  "info": {
+    "_postman_id": "a3515de1-38fe-4e05-93f0-e9613d5f0c14",
+    "name": "travel-manager",
+    "description": "Toàn bộ API của hệ thống travel-manager, gọi qua Gateway (không gọi thẳng user-service/trip-service). Xem docs/API.md để có mô tả đầy đủ.\n\nCách dùng nhanh:\n1. Đổi biến `baseUrl` (mặc định http://localhost:8280) nếu backend chạy ở URL khác (VD qua Cloudflare Tunnel).\n2. Chạy request \"Đăng ký\" hoặc \"Đăng nhập\" trong folder Auth — script test sẽ tự lưu accessToken/refreshToken vào biến collection, các request khác dùng lại tự động.\n3. Với các request cần tripId/friendshipId/..., set thủ công các biến tương ứng sau khi tạo dữ liệu (hoặc sửa trực tiếp trong Params/Body).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{accessToken}}", "type": "string" }]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8280", "type": "string" },
+    { "key": "accessToken", "value": "", "type": "string" },
+    { "key": "refreshToken", "value": "", "type": "string" },
+    { "key": "adminApiKey", "value": "", "type": "string" },
+    { "key": "tripId", "value": "1", "type": "string" },
+    { "key": "noteId", "value": "1", "type": "string" },
+    { "key": "friendshipId", "value": "1", "type": "string" },
+    { "key": "targetUserId", "value": "2", "type": "string" },
+    { "key": "targetPhoneNumber", "value": "0900000002", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Đăng ký",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"0900000001\",\n  \"password\": \"secret123\",\n  \"displayName\": \"Nguyễn Văn A\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/register", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "register"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', body.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Đăng nhập",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"0900000001\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/login", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "login"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', body.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refresh token",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/refresh", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "refresh"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('accessToken', body.accessToken);",
+                  "    pm.collectionVariables.set('refreshToken', body.refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quên mật khẩu",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"0900000001\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/auth/forgot-password", "host": ["{{baseUrl}}"], "path": ["api", "v1", "auth", "forgot-password"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Xem hồ sơ của tôi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me"] }
+          }
+        },
+        {
+          "name": "Cập nhật hồ sơ",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Tên mới\",\n  \"avatarUrl\": null\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me"] }
+          }
+        },
+        {
+          "name": "Đổi mật khẩu",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"oldPassword\": \"secret123\",\n  \"newPassword\": \"newsecret456\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/users/me/password", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "me", "password"] }
+          }
+        },
+        {
+          "name": "Xem hồ sơ công khai theo id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/users/{{targetUserId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "users", "{{targetUserId}}"] }
+          }
+        },
+        {
+          "name": "Tìm người dùng theo số điện thoại",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/users/search?phone={{targetPhoneNumber}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "users", "search"],
+              "query": [{ "key": "phone", "value": "{{targetPhoneNumber}}" }]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Friends",
+      "item": [
+        {
+          "name": "Danh sách bạn bè",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/friends", "host": ["{{baseUrl}}"], "path": ["api", "v1", "friends"] }
+          }
+        },
+        {
+          "name": "Tìm bạn bè theo tên",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/search?name=Anh",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "friends", "search"],
+              "query": [{ "key": "name", "value": "Anh" }]
+            }
+          }
+        },
+        {
+          "name": "Lời mời đang chờ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/friends/requests", "host": ["{{baseUrl}}"], "path": ["api", "v1", "friends", "requests"] }
+          }
+        },
+        {
+          "name": "Gửi lời mời kết bạn",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"{{targetPhoneNumber}}\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/friends/requests", "host": ["{{baseUrl}}"], "path": ["api", "v1", "friends", "requests"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('friendshipId', String(body.friendshipId));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Chấp nhận lời mời",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests/{{friendshipId}}/accept",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "friends", "requests", "{{friendshipId}}", "accept"]
+            }
+          }
+        },
+        {
+          "name": "Từ chối lời mời",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/friends/requests/{{friendshipId}}/reject",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "friends", "requests", "{{friendshipId}}", "reject"]
+            }
+          }
+        },
+        {
+          "name": "Hủy kết bạn",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/friends/{{friendshipId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "friends", "{{friendshipId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Reset mật khẩu (X-Admin-Key)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Admin-Key", "value": "{{adminApiKey}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phoneNumber\": \"0900000001\",\n  \"requestId\": null\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/admin/reset-password", "host": ["{{baseUrl}}"], "path": ["api", "v1", "admin", "reset-password"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trips",
+      "item": [
+        {
+          "name": "Tạo chuyến đi",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Đà Lạt 2026\",\n  \"startDate\": \"2026-09-01\",\n  \"endDate\": \"2026-09-05\",\n  \"defaultCurrency\": \"VND\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/trips", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('tripId', String(body.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tìm kiếm / lọc chuyến đi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/trips?name=&startDate=&endDate=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "trips"],
+              "query": [
+                { "key": "name", "value": "", "disabled": true },
+                { "key": "startDate", "value": "", "disabled": true },
+                { "key": "endDate", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Chi tiết chuyến đi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trip Members",
+      "item": [
+        {
+          "name": "Thêm thành viên",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"friendUserId\": {{targetUserId}}\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/members", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "members"] }
+          }
+        },
+        {
+          "name": "Danh sách thành viên",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/members", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "members"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Expenses",
+      "item": [
+        {
+          "name": "Tạo khoản chi (chia đều)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Ăn tối nhà hàng\",\n  \"amount\": 500000,\n  \"currency\": \"VND\",\n  \"paidBy\": 1,\n  \"participantUserIds\": [1, {{targetUserId}}]\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/expenses", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "expenses"] }
+          }
+        },
+        {
+          "name": "Tạo khoản chi (chia tùy chỉnh + địa điểm mới)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Thuê xe máy\",\n  \"amount\": 300000,\n  \"currency\": \"VND\",\n  \"category\": \"DI_LAI\",\n  \"paidBy\": 1,\n  \"splits\": [\n    { \"userId\": 1, \"amount\": 150000 },\n    { \"userId\": {{targetUserId}}, \"amount\": 150000 }\n  ],\n  \"spentAt\": \"2026-09-02T08:00:00Z\",\n  \"newPlace\": {\n    \"name\": \"Tiệm cho thuê xe ABC\",\n    \"googleMapsUrl\": \"https://maps.google.com/?q=abc\"\n  }\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/expenses", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "expenses"] }
+          }
+        },
+        {
+          "name": "Lọc khoản chi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/expenses?category=&fromDate=&toDate=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "trips", "{{tripId}}", "expenses"],
+              "query": [
+                { "key": "category", "value": "", "disabled": true, "description": "DICH_VU | AN_UONG | DI_LAI | VE_VAO_CONG | NOI_O | KHAC" },
+                { "key": "fromDate", "value": "", "disabled": true },
+                { "key": "toDate", "value": "", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Xuất Excel",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/expenses/export", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "expenses", "export"] },
+            "description": "Trả file .xlsx (tải trực tiếp qua nút Save Response > Save to a file trong Postman). Xuất Google Sheet (khi có link folder Drive) chưa triển khai — xem trip-service/CLAUDE.md §7.2."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Trip Notes",
+      "item": [
+        {
+          "name": "Tạo ghi chú",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Link ảnh Google Photos: https://photos.google.com/share/abc123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/notes", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "notes"] }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "    const body = pm.response.json();",
+                  "    pm.collectionVariables.set('noteId', String(body.id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Danh sách ghi chú",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/notes", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "notes"] }
+          }
+        },
+        {
+          "name": "Xóa ghi chú",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/notes/{{noteId}}", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "notes", "{{noteId}}"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Places",
+      "item": [
+        {
+          "name": "Tạo địa điểm thủ công",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Hồ Xuân Hương\",\n  \"note\": \"Đi dạo buổi sáng\",\n  \"googleMapsUrl\": \"https://maps.google.com/?q=ho+xuan+huong\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/places", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "places"] }
+          }
+        },
+        {
+          "name": "Lọc địa điểm",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/places?fromDate=&toDate=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "trips", "{{tripId}}", "places"],
+              "query": [
+                { "key": "fromDate", "value": "", "disabled": true },
+                { "key": "toDate", "value": "", "disabled": true }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Settlement",
+      "item": [
+        {
+          "name": "Xem công nợ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/v1/trips/{{tripId}}/settlement", "host": ["{{baseUrl}}"], "path": ["api", "v1", "trips", "{{tripId}}", "settlement"] }
+          }
+        }
+      ]
+    }
+  ]
+}

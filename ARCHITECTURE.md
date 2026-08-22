@@ -1,0 +1,276 @@
+# Kiến trúc & Luồng hoạt động — travel-manager
+
+Tài liệu này mô tả **cách hệ thống thực sự vận hành** (tổng hợp từ code thật, không phải spec lý thuyết). Xem `docs/CLAUDE.md` cho bối cảnh/yêu cầu nghiệp vụ gốc, `docs/API.md` cho chi tiết từng endpoint, `docs/DEPLOYMENT.md` cho hướng dẫn deploy thủ công.
+
+## 1. Tổng quan
+
+travel-manager là app quản lý chuyến đi nhóm + chia sẻ chi tiêu (kiểu Splitwise thu gọn) cho gia đình/bạn bè, quy mô <50 người dùng. Gồm 5 repo độc lập:
+
+| Repo | Vai trò | Port (local) |
+|---|---|---|
+| `gateway-service` | Điểm vào duy nhất cho mọi client — routing + xác thực JWT tập trung + CORS | `8280` |
+| `user-service` | Đăng ký/đăng nhập, quên/đổi mật khẩu, hồ sơ, bạn bè, phát hành JWT | `8281` |
+| `trip-service` | Chuyến đi, thành viên, chi tiêu, địa điểm, ghi chú, công nợ, xuất Excel | `8282` |
+| `web-app` | Frontend web/wap (React + Vite + antd), deploy lên Vercel | — |
+| `mobile-app` | App Android (Expo/React Native), build APK cài trực tiếp | — |
+
+## 2. Sơ đồ kiến trúc tổng thể
+
+```mermaid
+flowchart TB
+    subgraph Clients["Client"]
+        Web["web-app<br/>(React, deploy Vercel)"]
+        Mobile["mobile-app<br/>(Expo/RN, APK Android)"]
+    end
+
+    subgraph Internet["Truy cập từ xa"]
+        CFTunnel["Cloudflare Tunnel<br/>(quick tunnel, URL đổi mỗi lần restart)"]
+    end
+
+    subgraph Backend["Backend — chạy trên PC cá nhân"]
+        Gateway["gateway-service : 8280<br/>(routing + JWT gatekeeper + CORS)"]
+        UserSvc["user-service : 8281<br/>(auth, hồ sơ, bạn bè)"]
+        TripSvc["trip-service : 8282<br/>(chuyến đi, chi tiêu, công nợ)"]
+        Postgres[("PostgreSQL : 5433<br/>schema: user_service, trip_service")]
+        Redis[("Redis riêng : 6380<br/>refresh token, password-reset TTL, cache")]
+    end
+
+    subgraph External["Dịch vụ ngoài"]
+        Telegram["Telegram Bot API<br/>(báo admin khi quên mật khẩu)"]
+    end
+
+    Web -- "HTTPS qua tunnel<br/>(khi test/dùng từ xa)" --> CFTunnel
+    Web -. "localhost:8280<br/>(dev local)" .-> Gateway
+    Mobile -- "HTTP qua LAN IP<br/>(cùng WiFi với PC)" --> Gateway
+    CFTunnel --> Gateway
+
+    Gateway -- "REST nội bộ" --> UserSvc
+    Gateway -- "REST nội bộ" --> TripSvc
+    TripSvc -- "REST nội bộ<br/>(validate bạn bè, lấy displayName)" --> UserSvc
+
+    UserSvc --> Postgres
+    TripSvc --> Postgres
+    UserSvc --> Redis
+    TripSvc --> Redis
+    UserSvc -- "sendMessage" --> Telegram
+```
+
+**Điểm quan trọng:**
+- Client **không bao giờ** gọi thẳng `user-service`/`trip-service` — luôn qua `gateway-service`.
+- `trip-service` gọi **thẳng** `user-service` (không qua Gateway) khi cần validate bạn bè hoặc lấy `displayName` — đây là giao tiếp nội bộ service-to-service, có cache Redis 10 phút phía `trip-service` để giảm tải.
+- 1 PostgreSQL instance, 2 schema riêng (`user_service`, `trip_service`) — không service nào query chéo schema, mọi liên kết chéo đi qua REST.
+- Redis dùng chung 1 instance nhưng cho nhiều mục đích khác nhau tùy service: refresh token (revocable, rotation), TTL của `PasswordResetRequest`, cache `displayName`/`avatarUrl` tra cứu từ `user-service`.
+
+## 3. Kiến trúc triển khai thực tế hiện tại
+
+```mermaid
+flowchart LR
+    Phone["Điện thoại<br/>(cùng WiFi)"] -- "http://LAN_IP:8280" --> PC
+    Browser["Trình duyệt<br/>(bất kỳ đâu)"] -- HTTPS --> Vercel["Vercel<br/>web-app (static)"]
+    Vercel -- "VITE_GATEWAY_BASE_URL<br/>(URL tunnel, nhúng lúc build)" --> CF["Cloudflare<br/>quick tunnel"]
+    CF -- "http://localhost:8280" --> PC["PC cá nhân<br/>(gateway/user/trip-service + Postgres + Redis)"]
+
+    style PC fill:#333,color:#fff
+```
+
+Đánh đổi đã chọn (xem `web-app/README.md` phần "Deploy"): frontend host trên Vercel (free, luôn online), backend **vẫn chạy local** trên PC cá nhân — không deploy backend lên cloud. Vì vậy app chỉ hoạt động khi PC đang bật + 3 service + tunnel đang chạy. `VITE_GATEWAY_BASE_URL`/`EXPO_PUBLIC_GATEWAY_BASE_URL` bị nhúng cứng lúc build (Vite/Metro inline env), nên đổi URL tunnel bắt buộc phải build lại + deploy lại web-app (mobile-app dùng LAN IP trực tiếp, không qua tunnel, nên không bị ảnh hưởng).
+
+## 4. Luồng xác thực (Auth) & vòng đời JWT
+
+```mermaid
+sequenceDiagram
+    participant C as Client (web/mobile)
+    participant GW as gateway-service
+    participant US as user-service
+    participant R as Redis
+
+    C->>GW: POST /api/v1/auth/login {phoneNumber, password}
+    GW->>US: forward (route public, không cần JWT)
+    US->>US: kiểm tra BCrypt password
+    US->>R: lưu refresh token (rotation, revocable)
+    US-->>GW: 200 {accessToken, refreshToken}
+    GW-->>C: 200 {accessToken, refreshToken}
+    Note over C: accessToken lưu memory-only<br/>refreshToken lưu localStorage (web)<br/>hoặc expo-secure-store (mobile)
+
+    C->>GW: GET /api/v1/trips (Authorization: Bearer accessToken)
+    GW->>GW: JwtAuthGlobalFilter verify chữ ký + hạn token
+    alt Token hợp lệ
+        GW->>US: forward kèm header Authorization gốc
+        US-->>GW: 200 ...
+        GW-->>C: 200 ...
+    else Token hết hạn/không hợp lệ
+        GW-->>C: 401
+        Note over C: Interceptor axios tự gọi /auth/refresh<br/>(dùng chung 1 promise in-flight, tránh race<br/>vì refresh token dùng 1 lần)
+        C->>GW: POST /api/v1/auth/refresh {refreshToken}
+        GW->>US: forward
+        US->>R: kiểm tra refresh token còn hợp lệ
+        US->>R: revoke token cũ, lưu token mới (rotation)
+        US-->>GW: 200 {accessToken mới, refreshToken mới}
+        GW-->>C: 200 ...
+        C->>GW: Retry request gốc với accessToken mới
+    end
+```
+
+**Bài học rút ra trong quá trình xây dựng (đã fix chủ động ở cả web-app và mobile-app sau khi phát hiện bug thật ở web-app):** mọi nơi trong app cần refresh token đều phải dùng chung **1 hàm `refreshTokens()`** duy nhất (dedupe qua 1 Promise in-flight) — nếu có 2 nơi độc lập cùng gọi `/auth/refresh` (ví dụ: interceptor 401 và bootstrap silent-refresh lúc mở app) với cùng 1 refresh token cũ, do backend rotate token dùng-một-lần, lệnh gọi thứ 2 sẽ luôn thất bại 401 → user bị đăng xuất oan.
+
+## 5. Luồng quên mật khẩu (không dùng SMS/email OTP)
+
+```mermaid
+sequenceDiagram
+    participant U as User (quên mật khẩu)
+    participant GW as gateway-service
+    participant US as user-service
+    participant R as Redis
+    participant TG as Telegram Bot API
+    participant Admin as Admin (Telegram)
+
+    U->>GW: POST /api/v1/auth/forgot-password {phoneNumber}
+    GW->>US: forward (route public)
+    US->>R: tạo PasswordResetRequest (TTL 24h)
+    US->>TG: POST /bot{token}/sendMessage {chat_id, text}
+    TG-->>Admin: Tin nhắn thật "🔑 Yêu cầu quên mật khẩu..."
+    US-->>GW: 202 Accepted (không lộ có tồn tại SĐT hay không)
+    GW-->>U: 202
+
+    Note over Admin: Admin chủ động liên hệ user ngoài luồng app (gọi điện, nhắn tin...)
+
+    Admin->>US: POST /api/v1/admin/reset-password<br/>Header X-Admin-Key {phoneNumber hoặc requestId}
+    Note over GW: Gateway KHÔNG áp JWT filter cho /api/v1/admin/**<br/>chỉ forward nguyên trạng — user-service tự gác cổng bằng X-Admin-Key
+    US->>US: sinh mật khẩu mới random, băm BCrypt
+    US->>R: revoke toàn bộ refresh token cũ của user
+    US-->>Admin: 200 {phoneNumber, newPassword} (plain-text, chỉ admin thấy)
+    Note over Admin: Admin tự báo mật khẩu mới cho user (ngoài luồng app)
+```
+
+## 6. Luồng tạo chuyến đi + thêm thành viên (minh họa giao tiếp cross-service)
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant GW as gateway-service
+    participant TS as trip-service
+    participant US as user-service
+    participant R as Redis
+
+    C->>GW: POST /api/v1/trips {name, startDate, endDate, defaultCurrency}
+    GW->>TS: forward
+    TS->>TS: tạo Trip, tự thêm người tạo làm TripMember đầu tiên
+    TS-->>GW: 201 TripResponse
+    GW-->>C: 201
+
+    C->>GW: POST /api/v1/trips/{tripId}/members {friendUserId}
+    GW->>TS: forward (kèm Bearer token gốc)
+    TS->>US: GET /api/v1/friends (gọi THẲNG, không qua Gateway,<br/>forward JWT của người gọi)
+    alt user-service đã cache displayName/friendship gần đây
+        Note over TS,R: Trip-service tự cache kết quả tra cứu user<br/>10 phút trong Redis, không phải cache của user-service
+    end
+    US-->>TS: 200 [FriendResponse...]
+    alt friendUserId có trong danh sách bạn bè
+        TS->>TS: tạo TripMember
+        TS-->>GW: 201 TripMemberResponse
+    else không phải bạn bè
+        TS-->>GW: 400 "không phải bạn bè"
+    end
+    GW-->>C: response
+```
+
+## 7. Luồng tạo khoản chi (category tự động, chia tiền, gắn địa điểm)
+
+```mermaid
+flowchart TD
+    Start(["POST /trips/{tripId}/expenses"]) --> CheckMember{Người gọi có phải<br/>thành viên chuyến đi?}
+    CheckMember -- Không --> Err404["404 (không lộ tồn tại)"]
+    CheckMember -- Có --> CheckCategory{category có<br/>được truyền?}
+    CheckCategory -- Không --> Suggest["ExpenseCategorySuggestionService<br/>match từ khóa trong title<br/>(category-keywords.yml)<br/>không khớp → KHAC"]
+    CheckCategory -- Có --> UseGiven["Dùng category đã truyền"]
+    Suggest --> CheckSplit
+    UseGiven --> CheckSplit{splits[] có<br/>được truyền?}
+    CheckSplit -- Có --> CustomSplit["Chia tùy chỉnh<br/>validate tổng splits == amount<br/>(400 nếu lệch)"]
+    CheckSplit -- Không --> EqualSplit["Chia đều cho participantUserIds<br/>(hoặc toàn bộ thành viên nếu rỗng)<br/>làm tròn xuống 2 chữ số + phân bổ<br/>cent lẻ cho người đầu (theo userId)<br/>để tổng luôn khớp chính xác amount"]
+    CustomSplit --> CheckPlace
+    EqualSplit --> CheckPlace{placeId hay<br/>newPlace?}
+    CheckPlace -- placeId --> LinkExisting["Validate địa điểm thuộc<br/>đúng chuyến đi, liên kết"]
+    CheckPlace -- newPlace --> CreateNew["Tạo Place mới<br/>createdFrom=EXPENSE"]
+    CheckPlace -- Không có --> NoPlace["placeId = null"]
+    LinkExisting --> Save
+    CreateNew --> Save
+    NoPlace --> Save["Lưu Expense + ExpenseSplit[]"]
+    Save --> End(["201 ExpenseResponse"])
+```
+
+## 8. Luồng tính công nợ (Settlement — debt simplification)
+
+```mermaid
+flowchart TD
+    Start(["GET /trips/{tripId}/settlement"]) --> Balances["Tính net balance từng thành viên:<br/>+amount cho người trả (paidBy)<br/>-amount cho từng người trong splits<br/>quy đổi tất cả về defaultCurrency<br/>của chuyến đi (CurrencyExchangeService)"]
+    Balances --> Residual["Cộng dồn sai số làm tròn (nếu có)<br/>vào balance có |giá trị| lớn nhất<br/>để tổng luôn = 0 tuyệt đối"]
+    Residual --> Netting["Thuật toán netting tham lam:<br/>lặp lại — ghép chủ nợ lớn nhất<br/>với con nợ lớn nhất, tạo 1 giao dịch<br/>settle phần nhỏ hơn giữa 2 bên,<br/>lặp tới khi hết"]
+    Netting --> Names["Resolve displayName qua<br/>UserServiceClient (cache Redis)"]
+    Names --> End(["200 SettlementResponse<br/>{currency, transactions[]}<br/>— số giao dịch tối giản nhất<br/>để tất toán công nợ nhóm"])
+```
+
+## 9. Luồng xuất Excel chi tiêu
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant GW as gateway-service
+    participant TS as trip-service
+    participant US as user-service
+
+    C->>GW: GET /trips/{tripId}/expenses/export
+    GW->>TS: forward
+    TS->>TS: requireMembership(tripId, userId)
+    TS->>TS: lấy toàn bộ Expense + ExpenseSplit + Place của chuyến đi
+    TS->>US: resolve displayName cho từng userId liên quan (paidBy, split)
+    TS->>TS: gọi lại SettlementService.settle() để lấy dữ liệu công nợ
+    TS->>TS: build file .xlsx (Apache POI)<br/>Sheet 1 "Chi tiêu", Sheet 2 "Công nợ"
+    TS-->>GW: 200 (Content-Type: .xlsx, Content-Disposition: attachment)
+    GW-->>C: 200 file nhị phân
+    Note over C: web-app: Blob + thẻ &lt;a download&gt;<br/>mobile-app: expo-file-system tải về cache,<br/>expo-sharing mở hộp thoại chia sẻ<br/>(RN không có "tải về" kiểu trình duyệt)
+```
+
+> **Xuất Google Sheet: đã cân nhắc rồi quyết định không làm** (2026-08-22) — ý tưởng ban đầu là nếu người dùng nhập link folder Google Drive thì xuất thẳng Google Sheet vào đó, cần tài khoản Google Cloud (service account) nên bị loại khỏi phạm vi. Xem `trip-service/CLAUDE.md` §7.2.
+
+## 10. Luồng kết bạn qua số điện thoại
+
+```mermaid
+sequenceDiagram
+    participant A as User A
+    participant GW as gateway-service
+    participant US as user-service
+    participant B as User B
+
+    A->>GW: GET /api/v1/users/search?phone=0900000002
+    GW->>US: forward
+    US-->>GW: 200 PublicUserResponse {id, displayName, avatarUrl}
+    GW-->>A: 200
+    Note over A: UI hiện tên tìm được, xác nhận trước khi gửi<br/>(không phải form nhập mù theo tên/SĐT lẫn lộn)
+
+    A->>GW: POST /api/v1/friends/requests {phoneNumber}
+    GW->>US: forward
+    US-->>GW: 201 FriendResponse (status=PENDING)
+    GW-->>A: 201
+
+    B->>GW: GET /api/v1/friends/requests
+    GW->>US: forward
+    US-->>GW: 200 [...danh sách chờ...]
+    B->>GW: PUT /api/v1/friends/requests/{id}/accept
+    GW->>US: forward
+    US-->>GW: 200 FriendResponse (status=ACCEPTED)
+```
+
+## 11. Ghi chú chuyến đi (Trip Notes)
+
+Luồng đơn giản, không có cấu trúc/duyệt gì thêm — bất kỳ thành viên nào cũng thêm/xem/xóa được ghi chú của chuyến đi (link Google Photos, cảm nghĩ ngắn...), kể cả ghi chú không phải do mình tạo. Không có sequence diagram riêng vì chỉ là CRUD trực tiếp qua `trip-service` sau khi `requireMembership()` — xem `docs/API.md` §9.
+
+## 12. Mô hình dữ liệu
+
+Xem sơ đồ đầy đủ tại `docs/CLAUDE.md` §7 (schema PostgreSQL tham khảo cho cả 2 service) — không lặp lại ở đây để tránh 2 nguồn sự thật lệch nhau theo thời gian.
+
+## 13. Nguyên tắc bảo mật/quyền truy cập đã áp dụng nhất quán
+
+- Mọi lỗi "không có quyền/không tồn tại" đều trả **404**, không phải 403 — tránh lộ sự tồn tại của tài nguyên (chuyến đi, ghi chú...) cho người không phải thành viên.
+- Route `/api/v1/admin/**` **không đi qua JWT filter** của Gateway — tự `user-service` gác cổng bằng header `X-Admin-Key`, tách biệt hoàn toàn khỏi luồng JWT thường.
+- `trip-service` **tự verify JWT** ở tầng resource server dù Gateway đã lọc trước — không tin tưởng tuyệt đối Gateway, phòng trường hợp gọi nhầm/test trực tiếp vào service.
+- Không phân quyền chi tiết trong phạm vi 1 chuyến đi (không có khái niệm "chủ sở hữu ghi chú/chi tiêu") — chủ đích đơn giản hóa cho app gia đình/bạn bè <50 người, độ tin cậy cao (xem `docs/CLAUDE.md` §1).
