@@ -1,0 +1,65 @@
+import React, { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, View } from "react-native";
+import { Button, Snackbar, Text, TextInput } from "react-native-paper";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import type { ProfileStackParamList } from "../../navigation/types";
+import { useAuth } from "../../hooks/useAuth";
+import * as userApi from "../../api/userApi";
+import { extractErrorMessage } from "../../utils/errorMessage";
+
+type Props = NativeStackScreenProps<ProfileStackParamList, "Profile">;
+
+export default function ProfileScreen({ navigation }: Props) {
+  const { user, refreshProfile, logout } = useAuth();
+  const [displayName, setDisplayName] = useState(user?.displayName ?? "");
+  const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "");
+  const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setDisplayName(user?.displayName ?? "");
+    setAvatarUrl(user?.avatarUrl ?? "");
+  }, [user]);
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      await userApi.updateMyProfile({ displayName, avatarUrl: avatarUrl || undefined });
+      await refreshProfile();
+      setSnackbar("Đã cập nhật hồ sơ");
+    } catch (e) {
+      setSnackbar(extractErrorMessage(e, "Không thể cập nhật hồ sơ"));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text variant="bodyMedium" style={styles.phone}>
+        Số điện thoại: {user?.phoneNumber}
+      </Text>
+      <TextInput mode="outlined" label="Tên hiển thị" value={displayName} onChangeText={setDisplayName} style={styles.input} />
+      <TextInput mode="outlined" label="Ảnh đại diện (URL)" value={avatarUrl} onChangeText={setAvatarUrl} style={styles.input} />
+      <Button mode="contained" onPress={handleSave} loading={saving} style={styles.input}>
+        Lưu thay đổi
+      </Button>
+      <Button onPress={() => navigation.navigate("ChangePassword")} style={styles.input}>
+        Đổi mật khẩu
+      </Button>
+      <Button mode="outlined" onPress={() => logout()}>
+        Đăng xuất
+      </Button>
+
+      <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3000}>
+        {snackbar}
+      </Snackbar>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { padding: 16 },
+  phone: { marginBottom: 16, color: "#666" },
+  input: { marginBottom: 12 },
+});
