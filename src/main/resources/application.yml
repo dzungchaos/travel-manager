@@ -1,0 +1,46 @@
+spring:
+  application:
+    name: trip-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jackson:
+    default-property-inclusion: non_null
+  config:
+    import: classpath:category-keywords.yml
+
+server:
+  port: ${SERVER_PORT:8282}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+  health:
+    redis:
+      # Disabled: same Windows redis-server INFO-parsing incompatibility documented
+      # in user-service/README.md ("Malformed \uxxxx encoding"). Actual connectivity
+      # is unaffected.
+      enabled: false
+
+jwt:
+  secret: ${JWT_SECRET}
+
+user-service:
+  base-url: ${USER_SERVICE_BASE_URL:http://localhost:8281}
+
+# Static exchange rates (1 unit of currency = X VND). Bản đầu dùng bảng tĩnh, chưa
+# gọi API tỷ giá real-time (xem CurrencyExchangeService — thiết kế qua interface để
+# dễ thay sau này). Chỉnh sửa trực tiếp file này khi cần cập nhật tỷ giá.
+currency-exchange:
+  rates-to-vnd:
+    VND: 1
+    USD: 25000
+    EUR: 27000
+    THB: 700
+    JPY: 165
+    KRW: 18
+    SGD: 18500

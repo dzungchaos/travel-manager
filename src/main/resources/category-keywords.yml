@@ -1,0 +1,56 @@
+# Rule-based keyword -> category suggestion for expenses (trip-service/CLAUDE.md §6).
+# Matching is case-insensitive substring match against the expense title.
+# KHAC (Khác) has no keywords — it's the fallback when nothing else matches.
+category-keywords:
+  keywords:
+    DICH_VU:
+      - spa
+      - massage
+      - giặt ủi
+      - giat ui
+    AN_UONG:
+      - nhà hàng
+      - nha hang
+      - quán ăn
+      - quan an
+      - cà phê
+      - ca phe
+      - cafe
+      - ăn sáng
+      - an sang
+      - ăn trưa
+      - an trua
+      - ăn tối
+      - an toi
+      - buffet
+    DI_LAI:
+      - taxi
+      - grab
+      - xe khách
+      - xe khach
+      - vé máy bay
+      - ve may bay
+      - máy bay
+      - may bay
+      - xăng
+      - xang
+      - gửi xe
+      - gui xe
+      - tàu
+      - tau hoa
+    VE_VAO_CONG:
+      - vé vào cổng
+      - ve vao cong
+      - vé tham quan
+      - ve tham quan
+      - bảo tàng
+      - bao tang
+      - công viên
+      - cong vien
+    NOI_O:
+      - khách sạn
+      - khach san
+      - homestay
+      - resort
+      - nhà nghỉ
+      - nha nghi

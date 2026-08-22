@@ -1,0 +1,192 @@
+package com.selfutil.travelmanager.trip.service;
+
+import com.selfutil.travelmanager.trip.dto.response.SettlementResponse;
+import com.selfutil.travelmanager.trip.dto.response.SettlementTransaction;
+import com.selfutil.travelmanager.trip.entity.Expense;
+import com.selfutil.travelmanager.trip.entity.ExpenseSplit;
+import com.selfutil.travelmanager.trip.entity.Place;
+import com.selfutil.travelmanager.trip.entity.Trip;
+import com.selfutil.travelmanager.trip.entity.enums.ExpenseCategory;
+import com.selfutil.travelmanager.trip.repository.ExpenseRepository;
+import com.selfutil.travelmanager.trip.repository.ExpenseSplitRepository;
+import com.selfutil.travelmanager.trip.repository.PlaceRepository;
+import com.selfutil.travelmanager.trip.service.external.UserSummary;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.CellStyle;
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/**
+ * Excel export for a trip's expenses (docs/API.md "Export"). Google Sheets export
+ * (when the user supplies a Drive folder link instead) is a deferred follow-up —
+ * it needs a Google Cloud service account that hasn't been set up yet.
+ */
+@Service
+public class ExpenseExportService {
+
+    private static final DateTimeFormatter DATE_TIME_FORMAT =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneOffset.UTC);
+
+    private static final Map<ExpenseCategory, String> CATEGORY_LABELS = new EnumMap<>(ExpenseCategory.class);
+    static {
+        CATEGORY_LABELS.put(ExpenseCategory.DICH_VU, "Dịch vụ");
+        CATEGORY_LABELS.put(ExpenseCategory.AN_UONG, "Ăn uống");
+        CATEGORY_LABELS.put(ExpenseCategory.DI_LAI, "Đi lại");
+        CATEGORY_LABELS.put(ExpenseCategory.VE_VAO_CONG, "Vé vào cổng");
+        CATEGORY_LABELS.put(ExpenseCategory.NOI_O, "Nơi ở");
+        CATEGORY_LABELS.put(ExpenseCategory.KHAC, "Khác");
+    }
+
+    private final TripAccessGuard tripAccessGuard;
+    private final ExpenseRepository expenseRepository;
+    private final ExpenseSplitRepository expenseSplitRepository;
+    private final PlaceRepository placeRepository;
+    private final UserServiceClient userServiceClient;
+    private final SettlementService settlementService;
+
+    public ExpenseExportService(TripAccessGuard tripAccessGuard,
+                                 ExpenseRepository expenseRepository,
+                                 ExpenseSplitRepository expenseSplitRepository,
+                                 PlaceRepository placeRepository,
+                                 UserServiceClient userServiceClient,
+                                 SettlementService settlementService) {
+        this.tripAccessGuard = tripAccessGuard;
+        this.expenseRepository = expenseRepository;
+        this.expenseSplitRepository = expenseSplitRepository;
+        this.placeRepository = placeRepository;
+        this.userServiceClient = userServiceClient;
+        this.settlementService = settlementService;
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportExcel(Long tripId, Long userId, String bearerToken) {
+        Trip trip = tripAccessGuard.requireMembership(tripId, userId);
+
+        List<Expense> expenses = expenseRepository.findByTripId(tripId).stream()
+                .sorted(Comparator.comparing(Expense::getSpentAt))
+                .toList();
+        Map<Long, List<ExpenseSplit>> splitsByExpenseId = expenseSplitRepository.findByTripId(tripId).stream()
+                .collect(Collectors.groupingBy(ExpenseSplit::getExpenseId));
+        Map<Long, String> placeNames = placeRepository.findByTripId(tripId).stream()
+                .collect(Collectors.toMap(Place::getId, Place::getName));
+        Map<Long, String> displayNames = resolveDisplayNames(bearerToken, expenses, splitsByExpenseId);
+        SettlementResponse settlement = settlementService.settle(tripId, userId, bearerToken);
+
+        try (Workbook workbook = new XSSFWorkbook()) {
+            writeExpenseSheet(workbook, expenses, splitsByExpenseId, placeNames, displayNames);
+            writeSettlementSheet(workbook, settlement);
+
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            workbook.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Không thể tạo file Excel", e);
+        }
+    }
+
+    private Map<Long, String> resolveDisplayNames(String bearerToken, List<Expense> expenses,
+                                                    Map<Long, List<ExpenseSplit>> splitsByExpenseId) {
+        Set<Long> userIds = new LinkedHashSet<>();
+        for (Expense expense : expenses) {
+            userIds.add(expense.getPaidBy());
+            splitsByExpenseId.getOrDefault(expense.getId(), List.of())
+                    .forEach(split -> userIds.add(split.getUserId()));
+        }
+        return userIds.stream().collect(Collectors.toMap(
+                id -> id,
+                id -> {
+                    UserSummary summary = userServiceClient.getUser(bearerToken, id);
+                    return summary != null ? summary.displayName() : ("#" + id);
+                }));
+    }
+
+    private void writeExpenseSheet(Workbook workbook, List<Expense> expenses,
+                                    Map<Long, List<ExpenseSplit>> splitsByExpenseId,
+                                    Map<Long, String> placeNames, Map<Long, String> displayNames) {
+        Sheet sheet = workbook.createSheet("Chi tiêu");
+        CellStyle headerStyle = headerStyle(workbook);
+
+        String[] headers = {"Ngày", "Tên khoản chi", "Số tiền", "Tiền tệ", "Danh mục", "Người trả", "Chia cho", "Địa điểm"};
+        Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < headers.length; i++) {
+            Cell cell = headerRow.createCell(i);
+            cell.setCellValue(headers[i]);
+            cell.setCellStyle(headerStyle);
+        }
+
+        int rowIndex = 1;
+        for (Expense expense : expenses) {
+            Row row = sheet.createRow(rowIndex++);
+            row.createCell(0).setCellValue(DATE_TIME_FORMAT.format(expense.getSpentAt()));
+            row.createCell(1).setCellValue(expense.getTitle());
+            row.createCell(2).setCellValue(expense.getAmount().doubleValue());
+            row.createCell(3).setCellValue(expense.getCurrency());
+            row.createCell(4).setCellValue(CATEGORY_LABELS.getOrDefault(expense.getCategory(), expense.getCategory().name()));
+            row.createCell(5).setCellValue(displayNames.getOrDefault(expense.getPaidBy(), "#" + expense.getPaidBy()));
+            row.createCell(6).setCellValue(formatSplits(splitsByExpenseId.getOrDefault(expense.getId(), List.of()), displayNames));
+            row.createCell(7).setCellValue(expense.getPlaceId() != null ? placeNames.getOrDefault(expense.getPlaceId(), "") : "");
+        }
+
+        for (int i = 0; i < headers.length; i++) {
+            sheet.autoSizeColumn(i);
+        }
+    }
+
+    private String formatSplits(List<ExpenseSplit> splits, Map<Long, String> displayNames) {
+        return splits.stream()
+                .sorted(Comparator.comparing(ExpenseSplit::getUserId))
+                .map(s -> "%s: %s".formatted(displayNames.getOrDefault(s.getUserId(), "#" + s.getUserId()), s.getAmount()))
+                .collect(Collectors.joining(", "));
+    }
+
+    private void writeSettlementSheet(Workbook workbook, SettlementResponse settlement) {
+        Sheet sheet = workbook.createSheet("Công nợ");
+        CellStyle headerStyle = headerStyle(workbook);
+
+        String[] headers = {"Người nợ", "Người được trả", "Số tiền (" + settlement.currency() + ")"};
+        Row headerRow = sheet.createRow(0);
+        for (int i = 0; i < headers.length; i++) {
+            Cell cell = headerRow.createCell(i);
+            cell.setCellValue(headers[i]);
+            cell.setCellStyle(headerStyle);
+        }
+
+        int rowIndex = 1;
+        for (SettlementTransaction transaction : settlement.transactions()) {
+            Row row = sheet.createRow(rowIndex++);
+            row.createCell(0).setCellValue(transaction.fromDisplayName());
+            row.createCell(1).setCellValue(transaction.toDisplayName());
+            row.createCell(2).setCellValue(transaction.amount().doubleValue());
+        }
+
+        for (int i = 0; i < headers.length; i++) {
+            sheet.autoSizeColumn(i);
+        }
+    }
+
+    private CellStyle headerStyle(Workbook workbook) {
+        Font boldFont = workbook.createFont();
+        boldFont.setBold(true);
+        CellStyle style = workbook.createCellStyle();
+        style.setFont(boldFont);
+        return style;
+    }
+}
