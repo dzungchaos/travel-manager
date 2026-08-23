@@ -116,7 +116,8 @@ DB_PASSWORD=
 REDIS_HOST=localhost
 REDIS_PORT=6379
 
-JWT_SECRET=
+JWT_PRIVATE_KEY=       # RSA private key (PKCS8 DER, base64 1 dòng) — chỉ service này giữ, dùng để ký RS256
+JWT_PUBLIC_KEY=        # RSA public key (X509 DER, base64 1 dòng) — cũng cần dán vào trip-service/gateway-service để verify
 JWT_ACCESS_TOKEN_EXPIRATION_MINUTES=30
 JWT_REFRESH_TOKEN_EXPIRATION_DAYS=30
 

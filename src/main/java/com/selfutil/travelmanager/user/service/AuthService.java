@@ -69,6 +69,14 @@ public class AuthService {
         return issueTokens(user);
     }
 
+    /**
+     * Best-effort: revoking a refresh token that's already invalid/expired/unknown is a no-op
+     * in TokenService, not an error — logout should always "succeed" from the client's view.
+     */
+    public void logout(String refreshToken) {
+        tokenService.revoke(refreshToken);
+    }
+
     private AuthResponse issueTokens(User user) {
         String accessToken = jwtTokenProvider.generateAccessToken(user.getId(), user.getPhoneNumber());
         String refreshToken = tokenService.issueRefreshToken(user.getId());

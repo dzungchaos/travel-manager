@@ -50,8 +50,14 @@ Kiểm tra nhanh bằng `redis-cli`:
 
 Copy `.env.example` thành `.env` (hoặc set biến môi trường trực tiếp) và điền các giá trị còn thiếu, đặc biệt:
 
-- `JWT_SECRET` — bắt buộc, dùng để ký JWT.
-- `ADMIN_API_KEY` — bắt buộc, dùng để bảo vệ endpoint `/api/v1/admin/**` qua header `X-Admin-Key`.
+- `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY` — bắt buộc, cặp khóa RSA (RS256) dùng để ký JWT (2026-08-23: đổi từ 1 secret đối xứng `JWT_SECRET` dùng chung 3 service sang cặp khóa bất đối xứng — chỉ service này giữ private key). Sinh cặp khóa mới:
+  ```bash
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out private.pem
+  openssl pkcs8 -topk8 -nocrypt -in private.pem -outform DER | base64 -w0   # → JWT_PRIVATE_KEY
+  openssl pkey -in private.pem -pubout -outform DER | base64 -w0           # → JWT_PUBLIC_KEY (dán cả vào trip-service/.env, gateway-service/.env)
+  ```
+  **Lưu ý:** dùng đúng `openssl pkcs8 -topk8 -nocrypt ... -outform DER`, không dùng `openssl pkey ... -outform DER` — lệnh `pkey` từng xuất ra PKCS1 DER trần (không có `AlgorithmIdentifier`) mà OpenSSL tự đọc lại được nhưng Java `KeyFactory`/`PKCS8EncodedKeySpec` từ chối (`algid parse error, not a sequence`). Xem `docs/ARCHITECTURE.md` §15.
+- `ADMIN_API_KEY` — bắt buộc, dùng để bảo vệ endpoint `/api/v1/admin/**` qua header `X-Admin-Key` (so sánh constant-time, sai key sẽ báo động qua Telegram — xem mục "Trạng thái hiện tại").
 - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ADMIN_CHAT_ID` — cần cho luồng quên mật khẩu (có thể để trống ở giai đoạn khung project).
 
 ```bash
@@ -92,7 +98,8 @@ Tất cả endpoint dưới `/api/v1`. Trừ `/auth/**` và `/admin/**`, các en
 **Auth**
 - `POST /auth/register` — `{phoneNumber, password, displayName}` → `{accessToken, refreshToken}` (201)
 - `POST /auth/login` — `{phoneNumber, password}` → `{accessToken, refreshToken}`
-- `POST /auth/refresh` — `{refreshToken}` → cặp token mới (refresh token cũ bị revoke — rotation)
+- `POST /auth/refresh` — nhận refresh token từ cookie `httpOnly` (web-app) hoặc body `{refreshToken}` (mobile-app, ưu tiên cookie nếu có cả hai) → cặp token mới (refresh token cũ bị revoke — rotation); response luôn set lại cookie
+- `POST /auth/logout` — (2026-08-23) revoke refresh token (từ cookie hoặc body) + xóa cookie → 204
 - `POST /auth/forgot-password` — `{phoneNumber}` → 202, tạo request ở Redis (TTL 24h) + báo Telegram admin
 
 **Hồ sơ cá nhân**
@@ -114,6 +121,9 @@ Tất cả endpoint dưới `/api/v1`. Trừ `/auth/**` và `/admin/**`, các en
 
 ## Trạng thái hiện tại
 
+- [x] **JWT chuyển sang RS256** (2026-08-23, vá lỗ hổng): chỉ service này giữ private key để ký; `trip-service`/`gateway-service` chỉ giữ public key để verify. Verify thật: login qua Gateway, token có `"alg":"RS256"`, gọi thành công endpoint bảo vệ ở cả `trip-service`. Xem `docs/ARCHITECTURE.md` §15.
+- [x] **`X-Admin-Key` so sánh constant-time + báo động Telegram khi sai** (2026-08-23, vá lỗ hổng): `MessageDigest.isEqual()` thay cho `String.equals()`; sai key gọi `TelegramNotifierService.notifyAdminKeyMismatch()`; thêm rate limit 5 lần/giờ cho `/admin/reset-password`. Verify thật qua Gateway. Xem `docs/ARCHITECTURE.md` §15.
+- [x] **Refresh token chuyển sang cookie `httpOnly`** (2026-08-23, vá lỗ hổng): `/register`, `/login`, `/refresh` set cookie `refreshToken` (`HttpOnly; Secure; SameSite=None`); thêm `/logout`. `/refresh` nhận cả cookie (web) lẫn JSON body (mobile). Verify thật qua Browser: `document.cookie` không lộ token, reload giữ phiên qua silent refresh, logout xóa cookie + revoke token. Xem `docs/ARCHITECTURE.md` §15.
 - [x] **Rate limiting cho endpoint public** (2026-08-23, vá lỗ hổng): `RateLimitFilter` (Redis-backed, theo IP + path) cho `/auth/login` (10/15 phút), `/register` (5/giờ), `/forgot-password` (3/giờ). Verify thật qua Gateway: gọi liên tục, xác nhận 429 đúng ngưỡng. Xem `docs/ARCHITECTURE.md` §14.
 - [x] Khung project Maven (Spring Boot 4.1.0, Java 21) + cấu hình theo profile (`local`, `dev`).
 - [x] Entity/Repository cho `User`, `Friendship` + Flyway migration (`V1`–`V3`).

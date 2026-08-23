@@ -23,17 +23,33 @@ public class TelegramNotifierService {
     }
 
     public void notifyPasswordResetRequest(String phoneNumber, String requestId) {
-        if (telegramConfig.botToken() == null || telegramConfig.botToken().isBlank()) {
-            log.warn("TELEGRAM_BOT_TOKEN chưa cấu hình — bỏ qua thông báo Telegram. " +
-                    "Yêu cầu reset mật khẩu: phone={}, requestId={}", phoneNumber, requestId);
-            return;
-        }
-
         String text = """
                 🔑 Yêu cầu quên mật khẩu
                 Số điện thoại: %s
                 Thời điểm: %s
                 Request ID: %s""".formatted(phoneNumber, java.time.Instant.now(), requestId);
+        sendMessage(text, "reset request phone=" + phoneNumber);
+    }
+
+    /**
+     * X-Admin-Key is a single static secret with no rotation (docs/ARCHITECTURE.md §14) —
+     * this is the compensating control: if it ever leaks and gets probed/guessed, the admin
+     * finds out in real time instead of being silently exposed indefinitely.
+     */
+    public void notifyAdminKeyMismatch(String clientIp, String path) {
+        String text = """
+                ⚠️ Sai X-Admin-Key
+                Endpoint: %s
+                IP: %s
+                Thời điểm: %s""".formatted(path, clientIp, java.time.Instant.now());
+        sendMessage(text, "admin key mismatch from ip=" + clientIp);
+    }
+
+    private void sendMessage(String text, String logContext) {
+        if (telegramConfig.botToken() == null || telegramConfig.botToken().isBlank()) {
+            log.warn("TELEGRAM_BOT_TOKEN chưa cấu hình — bỏ qua thông báo Telegram ({})", logContext);
+            return;
+        }
 
         try {
             restClient.post()
@@ -44,7 +60,7 @@ public class TelegramNotifierService {
                     .retrieve()
                     .toBodilessEntity();
         } catch (Exception e) {
-            log.error("Gửi thông báo Telegram thất bại cho requestId={}", requestId, e);
+            log.error("Gửi thông báo Telegram thất bại ({})", logContext, e);
         }
     }
 }

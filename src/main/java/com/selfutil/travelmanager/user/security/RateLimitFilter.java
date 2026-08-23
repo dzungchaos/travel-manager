@@ -37,7 +37,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final Map<String, RateLimitRule> RULES = Map.of(
             "/api/v1/auth/login", new RateLimitRule(10, Duration.ofMinutes(15)),
             "/api/v1/auth/register", new RateLimitRule(5, Duration.ofHours(1)),
-            "/api/v1/auth/forgot-password", new RateLimitRule(3, Duration.ofHours(1)));
+            "/api/v1/auth/forgot-password", new RateLimitRule(3, Duration.ofHours(1)),
+            // X-Admin-Key is a static secret with no rotation — this bounds how many guesses
+            // an attacker gets per IP per hour if it's ever probed for (see AdminKeyAuthFilter).
+            "/api/v1/admin/reset-password", new RateLimitRule(5, Duration.ofHours(1)));
 
     private final RedisTemplate<String, String> redisTemplate;
 
