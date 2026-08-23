@@ -42,3 +42,7 @@ Toàn bộ đã được **verify thật qua API/Browser thật**, không chỉ 
 ### Báo Telegram admin khi có tài khoản mới đăng ký
 
 `user-service` giờ gửi thông báo Telegram ngay khi có người đăng ký tài khoản mới (best-effort, cùng cơ chế với thông báo quên mật khẩu). Đi kèm: thêm timeout tường minh (5s) cho `RestClient` gọi Telegram — verify thật phát hiện lần gọi Telegram đầu tiên sau khi service khởi động (cold TLS handshake) có thể vượt quá timeout 10s của Gateway, khiến client nhận `502` dù đăng ký đã thành công ở backend. Xem `docs/ARCHITECTURE.md` §4.1.
+
+### Nút "Cấp lại mật khẩu" ngay trong tin nhắn Telegram
+
+Tin nhắn thông báo "quên mật khẩu" giờ kèm 1 nút bấm — admin bấm là cấp lại mật khẩu ngay, mật khẩu mới hiện thẳng trong Telegram, không cần tự gọi API admin thủ công nữa (cách cũ vẫn còn, hoạt động song song). Nhận diện nút bấm qua long-polling `getUpdates` trong 1 thread nền của `user-service` (cố ý không dùng webhook, vì backend không phải lúc nào cũng chạy và webhook cần mở endpoint public mới). Có kiểm tra người bấm đúng là admin đã cấu hình trước khi xử lý. Đã verify thật: bấm nút thật trên Telegram, xác nhận DB cập nhật đúng. Xem `docs/ARCHITECTURE.md` §5.

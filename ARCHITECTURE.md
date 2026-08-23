@@ -133,20 +133,33 @@ sequenceDiagram
     U->>GW: POST /api/v1/auth/forgot-password {phoneNumber}
     GW->>US: forward (route public)
     US->>R: tạo PasswordResetRequest (TTL 24h)
-    US->>TG: POST /bot{token}/sendMessage {chat_id, text}
-    TG-->>Admin: Tin nhắn thật "🔑 Yêu cầu quên mật khẩu..."
+    US->>TG: POST /bot{token}/sendMessage {chat_id, text, reply_markup: nút "🔁 Cấp lại mật khẩu"}
+    TG-->>Admin: Tin nhắn thật "🔑 Yêu cầu quên mật khẩu..." kèm nút bấm
     US-->>GW: 202 Accepted (không lộ có tồn tại SĐT hay không)
     GW-->>U: 202
 
     Note over Admin: Admin chủ động liên hệ user ngoài luồng app (gọi điện, nhắn tin...)
 
-    Admin->>US: POST /api/v1/admin/reset-password<br/>Header X-Admin-Key {phoneNumber hoặc requestId}
-    Note over GW: Gateway KHÔNG áp JWT filter cho /api/v1/admin/**<br/>chỉ forward nguyên trạng — user-service tự gác cổng bằng X-Admin-Key
-    US->>US: sinh mật khẩu mới random, băm BCrypt
-    US->>R: revoke toàn bộ refresh token cũ của user
-    US-->>Admin: 200 {phoneNumber, newPassword} (plain-text, chỉ admin thấy)
+    alt Admin bấm nút "Cấp lại mật khẩu" trong Telegram (2026-08-23)
+        Admin->>TG: bấm nút (callback_query, data = requestId)
+        US->>TG: (poll nền, đang chờ sẵn) GET /bot{token}/getUpdates
+        TG-->>US: callback_query {from.id, message.chat.id, message.message_id, data}
+        US->>US: kiểm tra from.id == TELEGRAM_ADMIN_CHAT_ID (chặn nếu không khớp)
+        US->>US: sinh mật khẩu mới random, băm BCrypt (dùng chung PasswordResetService.resetPassword)
+        US->>R: revoke toàn bộ refresh token cũ của user, xoá PasswordResetRequest (chặn bấm lại)
+        US->>TG: POST /bot{token}/editMessageText {mật khẩu mới} + answerCallbackQuery
+        TG-->>Admin: Tin nhắn sửa thành "✅ Đã cấp lại mật khẩu..." kèm mật khẩu mới
+    else Admin gọi API admin thủ công (cách cũ, vẫn hoạt động song song)
+        Admin->>US: POST /api/v1/admin/reset-password<br/>Header X-Admin-Key {phoneNumber hoặc requestId}
+        Note over GW: Gateway KHÔNG áp JWT filter cho /api/v1/admin/**<br/>chỉ forward nguyên trạng — user-service tự gác cổng bằng X-Admin-Key
+        US->>US: sinh mật khẩu mới random, băm BCrypt
+        US->>R: revoke toàn bộ refresh token cũ của user
+        US-->>Admin: 200 {phoneNumber, newPassword} (plain-text, chỉ admin thấy)
+    end
     Note over Admin: Admin tự báo mật khẩu mới cho user (ngoài luồng app)
 ```
+
+**Nút "Cấp lại mật khẩu" trong Telegram (bổ sung 2026-08-23):** `TelegramUpdatePoller` long-poll `getUpdates` liên tục trong 1 thread nền riêng (không dùng webhook) — cố ý, vì backend không phải lúc nào cũng chạy (xem `docs/DEPLOYMENT.md`) và webhook nghĩa là phải mở 1 endpoint public mới có thể kích hoạt reset mật khẩu, ngoài phạm vi JWT/X-Admin-Key hiện có; polling thì không cần mở endpoint nào cả. Khi có callback: kiểm tra `from.id` của người bấm khớp đúng `TELEGRAM_ADMIN_CHAT_ID` đã cấu hình (chặn nếu không khớp — phòng trường hợp token/chat bị lộ hoặc bot bị thêm vào nơi khác), rồi tái sử dụng nguyên `PasswordResetService.resetPassword()` — cùng logic, cùng validation với endpoint API admin thủ công. Bấm nút 2 lần hoặc bấm sau khi request đã bị xử lý qua API khác đều an toàn: `resetPassword()` xoá key Redis sau khi dùng, lần gọi thứ 2 sẽ ném `UserNotFoundException` và chỉ hiện popup báo lỗi, không reset lần nữa.
 
 ## 6. Luồng tạo chuyến đi + thêm thành viên (minh họa giao tiếp cross-service)
 
