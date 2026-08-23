@@ -113,6 +113,12 @@ sequenceDiagram
 
 **Bài học rút ra trong quá trình xây dựng (đã fix chủ động ở cả web-app và mobile-app sau khi phát hiện bug thật ở web-app):** mọi nơi trong app cần refresh token đều phải dùng chung **1 hàm `refreshTokens()`** duy nhất (dedupe qua 1 Promise in-flight) — nếu có 2 nơi độc lập cùng gọi `/auth/refresh` (ví dụ: interceptor 401 và bootstrap silent-refresh lúc mở app) với cùng 1 refresh token cũ, do backend rotate token dùng-một-lần, lệnh gọi thứ 2 sẽ luôn thất bại 401 → user bị đăng xuất oan.
 
+### 4.1 Thông báo Telegram khi có tài khoản mới đăng ký (bổ sung 2026-08-23)
+
+`AuthService.register()` gọi `TelegramNotifierService.notifyNewRegistration(phoneNumber, displayName)` ngay sau khi lưu user mới thành công (best-effort, giống cách xử lý ở luồng quên mật khẩu §5 và cảnh báo sai `X-Admin-Key` §15 — lỗi gửi Telegram chỉ log, không làm fail request đăng ký).
+
+`TelegramNotifierService`'s `RestClient` giờ có **timeout tường minh** (connect 5s, read 5s) — phát hiện qua verify thật: lần gọi Telegram đầu tiên sau khi service khởi động có thể mất hơn 10s (cold TLS handshake tới `api.telegram.org`), vượt quá timeout mặc định 10s của `ProxyForwardingFilter` ở Gateway, khiến client nhận `502` dù request đăng ký đã xử lý xong ở `user-service` (user vẫn được tạo trong DB). Thêm timeout ngắn để một lần gọi Telegram chậm/treo không bao giờ làm treo cả request `/register` (hoặc `/forgot-password`, dùng chung `RestClient` này).
+
 ## 5. Luồng quên mật khẩu (không dùng SMS/email OTP)
 
 ```mermaid

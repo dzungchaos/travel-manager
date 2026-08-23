@@ -38,3 +38,7 @@ Toàn bộ đã được **verify thật qua API/Browser thật**, không chỉ 
 **Bug hạ tầng phát sinh khi verify đợt 2** (không phải 1 trong 6 lỗ hổng, nhưng chặn đường verify #6 nên phải vá kèm): `ProxyForwardingFilter` ở `gateway-service` dùng `RestClient` với `SimpleClientHttpRequestFactory` (`HttpURLConnection`) — request POST không có body (như `/auth/refresh` kiểu cookie-only) vẫn bị `HttpURLConnection` tự gắn `Content-Type: application/x-www-form-urlencoded`, khiến downstream từ chối với lỗi 500. Đổi sang `JdkClientHttpRequestFactory` (`java.net.http.HttpClient`) để loại bỏ hành vi ngầm này — ảnh hưởng mọi request không có body đi qua Gateway, không riêng `/refresh`.
 
 **Ghi chú vận hành khi tự sinh khóa RS256 mới:** dùng đúng `openssl pkcs8 -topk8 -nocrypt -in private.pem -outform DER | base64 -w0`. Lệnh `openssl pkey -in private.pem -outform DER` (dùng thử ban đầu) có thể xuất PKCS1 DER trần mà OpenSSL tự đọc lại được nhưng Java `KeyFactory`/`PKCS8EncodedKeySpec` từ chối thẳng — xem `user-service/.env.example` và `docs/ARCHITECTURE.md` §15.
+
+### Báo Telegram admin khi có tài khoản mới đăng ký
+
+`user-service` giờ gửi thông báo Telegram ngay khi có người đăng ký tài khoản mới (best-effort, cùng cơ chế với thông báo quên mật khẩu). Đi kèm: thêm timeout tường minh (5s) cho `RestClient` gọi Telegram — verify thật phát hiện lần gọi Telegram đầu tiên sau khi service khởi động (cold TLS handshake) có thể vượt quá timeout 10s của Gateway, khiến client nhận `502` dù đăng ký đã thành công ở backend. Xem `docs/ARCHITECTURE.md` §4.1.
