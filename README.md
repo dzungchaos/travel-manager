@@ -10,10 +10,10 @@ Xem thêm bối cảnh kỹ thuật đầy đủ tại [CLAUDE.md](./CLAUDE.md) 
 - **State management**: React Context (`AuthContext`) + hook, chưa dùng Redux/Zustand — đúng khuyến nghị "không over-engineer" của CLAUDE.md ở quy mô nhỏ này.
 - **HTTP client**: `axios` với interceptor tự refresh token khi access token hết hạn (401), gộp các request 401 đồng thời thành 1 lần gọi refresh duy nhất, logout nếu refresh cũng thất bại.
 
-### Bảo mật token (nợ kỹ thuật đã biết, đúng như CLAUDE.md §6 yêu cầu ghi rõ)
+### Bảo mật token
 
 - **Access token**: chỉ lưu trong bộ nhớ (biến module-level, không phải React state để tránh mọi component tự re-render không cần thiết) — mất khi reload trang, nhưng được khôi phục lại qua bước "silent refresh" lúc app khởi động.
-- **Refresh token**: lưu ở `localStorage` — **có rủi ro bị đánh cắp qua XSS**. Giải pháp lý tưởng là cookie `httpOnly` do backend set, nhưng hiện tại `gateway-service`/`user-service` trả token qua JSON body, không set cookie — cần thay đổi ở các repo backend đó, ngoài phạm vi sửa riêng trong `web-app`. Chấp nhận rủi ro này có chủ đích cho ứng dụng nội bộ <50 người dùng tin cậy lẫn nhau (gia đình/bạn bè), đúng tinh thần thiết kế đơn giản của `docs/CLAUDE.md`. **Cần cải thiện nếu sau này mở rộng đối tượng dùng.**
+- **Refresh token**: (2026-08-23, vá lỗ hổng) lưu ở cookie `HttpOnly; Secure; SameSite=None` do `user-service` set — không còn ở `localStorage`, JS không đọc/ghi được nên an toàn trước XSS lấy cắp refresh token (khác với access token, vốn đã ngắn hạn và chỉ ở bộ nhớ). `axiosClient` dùng `withCredentials: true` trên mọi request để cookie round-trip đúng; `AuthContext` không còn cách nào kiểm tra "có refresh token hay không" ở client-side (cookie vô hình với JS) — bootstrap lúc khởi động luôn thử gọi `/auth/refresh`, thất bại (401) nếu không có cookie hợp lệ. `logout()` giờ gọi `POST /auth/logout` (revoke + xóa cookie server-side) thay vì chỉ xóa state client-side. Verify thật qua Browser: `document.cookie` không chứa `refreshToken` sau khi login; reload trang nhiều lần vẫn giữ phiên; logout xong thì refresh token cũ dùng lại trả 401. Xem `docs/ARCHITECTURE.md` §15.
 
 ## Yêu cầu
 
@@ -97,6 +97,7 @@ npm run test       # chạy test (Vitest + React Testing Library)
 
 ## Trạng thái hiện tại
 
+- [x] **Refresh token chuyển sang cookie `httpOnly`** (2026-08-23, vá lỗ hổng) — xem mục "Bảo mật token" ở trên và `docs/ARCHITECTURE.md` §15.
 - [x] Khung project Vite + React 19 + antd v6, routing (`react-router-dom`), `AuthContext` + `axiosClient` với refresh-token interceptor.
 - [x] Đầy đủ trang theo CLAUDE.md: Auth (đăng nhập/đăng ký/quên mật khẩu), Hồ sơ (xem/sửa, đổi mật khẩu), Bạn bè (danh sách, gửi/chấp nhận/từ chối lời mời, hủy kết bạn), Chuyến đi (tìm kiếm/lọc, tạo, chi tiết), và trong trang chi tiết chuyến đi: Thành viên (tìm bạn bè để thêm), Chi tiêu (form đầy đủ chia đều/tùy chỉnh + gợi ý category + gắn địa điểm, lọc theo category/thời gian), Địa điểm (thêm + lọc theo thời gian), Công nợ (bảng ai nợ ai, có đơn vị tiền tệ).
 - [x] **Ghi chú chuyến đi** (2026-08-22, ngoài phạm vi CLAUDE.md gốc): tab "Ghi chú" mới trong `TripDetailPage` — thêm/xem/xóa ghi chú tự do (link Google Photos, nhận xét ngắn...), URL trong nội dung tự động hiển thị dạng link bấm được. Bất kỳ thành viên nào cũng xóa được, không riêng người tạo (khớp API `trip-service`).
@@ -116,4 +117,4 @@ npm run test       # chạy test (Vitest + React Testing Library)
 ### Nợ kỹ thuật đã biết
 
 - **`antd List` component đã deprecated** trong antd v6 (cảnh báo console, khuyến nghị chuyển sang `Listy` — component mới, ra mắt cùng bản 6.6.0). `List` vẫn hoạt động đầy đủ chức năng, chỉ là warning, không phải lỗi. Chưa migrate ngay vì `Listy` còn quá mới (thiếu tài liệu/ví dụ migrate rõ ràng tại thời điểm viết) — ưu tiên ổn định hơn bám theo API vừa ra mắt, cùng tinh thần thận trọng đã áp dụng với `spring-cloud-starter-gateway` ở `gateway-service`. Cần theo dõi và migrate khi `Listy` ổn định hơn.
-- **Bảo mật lưu token** — xem mục "Bảo mật token" ở trên.
+- ~~**Bảo mật lưu token**~~ — đã vá 2026-08-23, xem mục "Bảo mật token" ở trên.

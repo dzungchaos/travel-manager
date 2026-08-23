@@ -123,6 +123,6 @@ VITE_GATEWAY_BASE_URL=http://localhost:8280
 ## 6. Nguyên tắc code
 
 - Toàn bộ gọi API qua các file trong `src/api/`, không gọi `axios` trực tiếp trong component.
-- Không lưu access token/refresh token vào `localStorage` nếu tránh được XSS risk cao hơn — cân nhắc lưu access token trong memory (React Context) và refresh token trong cookie `httpOnly` nếu Gateway/backend hỗ trợ set cookie; nếu chưa làm kịp ở bản đầu, ít nhất ghi rõ trade-off này trong `README.md` của repo để biết đây là nợ kỹ thuật cần cải thiện.
+- Access token lưu trong memory (React Context/module-level, không phải `localStorage`); refresh token lưu ở cookie `httpOnly` do `user-service` set (2026-08-23) — không lưu token nào vào `localStorage`. Xem `README.md` mục "Bảo mật token" và `docs/ARCHITECTURE.md` §15.
 - Responsive: test tối thiểu ở 2 breakpoint (mobile ~375px, desktop ~1280px).
 - Không hardcode `GATEWAY_BASE_URL`, luôn đọc từ biến môi trường Vite (`import.meta.env.VITE_GATEWAY_BASE_URL`).

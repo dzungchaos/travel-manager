@@ -1,15 +1,12 @@
 import axios from "axios";
-import {
-  clearTokens,
-  getAccessToken,
-  getRefreshToken,
-  setAccessToken,
-  setRefreshToken,
-} from "./tokenStore";
+import { clearTokens, getAccessToken, setAccessToken } from "./tokenStore";
 
 const baseURL = import.meta.env.VITE_GATEWAY_BASE_URL;
 
-const axiosClient = axios.create({ baseURL });
+// withCredentials so the browser sends/accepts the httpOnly refresh-token cookie set by
+// user-service (2026-08-23 security fix) — required on every request, not just /auth/refresh,
+// since the cookie also needs to round-trip on login/register/logout to be set/cleared.
+const axiosClient = axios.create({ baseURL, withCredentials: true });
 
 axiosClient.interceptors.request.use((config) => {
   const token = getAccessToken();
@@ -19,8 +16,8 @@ axiosClient.interceptors.request.use((config) => {
   return config;
 });
 
-// Fires when refresh also fails (or there's no refresh token) — AuthProvider wires this up
-// to clear the current user and redirect to the login page. A plain axios interceptor can't
+// Fires when refresh also fails (or there's no refresh-token cookie) — AuthProvider wires this
+// up to clear the current user and redirect to the login page. A plain axios interceptor can't
 // call React hooks directly, hence this small callback indirection.
 let onAuthFailure = null;
 
@@ -38,15 +35,12 @@ let refreshPromise = null;
 
 export function refreshTokens() {
   if (!refreshPromise) {
-    const currentRefreshToken = getRefreshToken();
-    if (!currentRefreshToken) {
-      return Promise.reject(new Error("No refresh token"));
-    }
+    // No refreshToken in the body (2026-08-23): the backend reads it from the httpOnly cookie,
+    // which this plain axios call — not axiosClient — still needs withCredentials to send.
     refreshPromise = axios
-      .post(`${baseURL}/api/v1/auth/refresh`, { refreshToken: currentRefreshToken })
+      .post(`${baseURL}/api/v1/auth/refresh`, {}, { withCredentials: true })
       .then((response) => {
         setAccessToken(response.data.accessToken);
-        setRefreshToken(response.data.refreshToken);
         return response.data;
       })
       .finally(() => {

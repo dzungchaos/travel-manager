@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import * as authApi from "../api/authApi";
 import * as userApi from "../api/userApi";
 import { refreshTokens, setOnAuthFailure } from "../api/axiosClient";
-import { clearTokens, getRefreshToken, setAccessToken, setRefreshToken } from "../api/tokenStore";
+import { clearTokens, setAccessToken } from "../api/tokenStore";
 
 const AuthContext = createContext(null);
 
@@ -12,24 +12,35 @@ export function AuthProvider({ children }) {
   // avoid flashing the login page before we've had a chance to restore the session.
   const [isLoading, setIsLoading] = useState(true);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      // Revokes the refresh token server-side and clears its cookie — since the cookie is
+      // httpOnly (2026-08-23 security fix), plain client-side JS can't just "forget" it
+      // locally anymore the way the old localStorage-based logout worked.
+      await authApi.logout();
+    } catch {
+      // Best-effort — still clear local state below even if the network call failed, so the
+      // UI reflects "logged out" regardless (the cookie may linger server-side until it
+      // naturally expires, but the access token and in-memory session are gone either way).
+    }
     clearTokens();
     setUser(null);
   }, []);
 
   useEffect(() => {
-    setOnAuthFailure(logout);
-  }, [logout]);
+    setOnAuthFailure(() => {
+      clearTokens();
+      setUser(null);
+    });
+  }, []);
 
-  // Access token lives in memory only, so a page reload loses it — restore the session
-  // from the persisted refresh token, if any (see tokenStore.js for the storage trade-off).
+  // Access token lives in memory only, so a page reload loses it — restore the session by
+  // attempting a silent refresh. There's no client-side way to check "is there a refresh
+  // token" anymore (it's an httpOnly cookie, invisible to JS) — the refresh call itself is
+  // the check: it 401s harmlessly if there's no valid cookie (first-time visitor, expired,
+  // or already logged out).
   useEffect(() => {
     async function bootstrap() {
-      const existingRefreshToken = getRefreshToken();
-      if (!existingRefreshToken) {
-        setIsLoading(false);
-        return;
-      }
       try {
         // Goes through the shared refreshTokens() (not authApi.refresh() directly) so this
         // races safely against any concurrent refresh the axios interceptor might trigger —
@@ -49,7 +60,6 @@ export function AuthProvider({ children }) {
   const login = useCallback(async ({ phoneNumber, password }) => {
     const tokens = await authApi.login({ phoneNumber, password });
     setAccessToken(tokens.accessToken);
-    setRefreshToken(tokens.refreshToken);
     const profile = await userApi.getMyProfile();
     setUser(profile);
     return profile;
@@ -58,7 +68,6 @@ export function AuthProvider({ children }) {
   const register = useCallback(async ({ phoneNumber, password, displayName }) => {
     const tokens = await authApi.register({ phoneNumber, password, displayName });
     setAccessToken(tokens.accessToken);
-    setRefreshToken(tokens.refreshToken);
     const profile = await userApi.getMyProfile();
     setUser(profile);
     return profile;
