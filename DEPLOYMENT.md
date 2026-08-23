@@ -14,7 +14,7 @@ Có 2 phần độc lập: **Backend** (chạy trên PC cá nhân, không deploy
 - PostgreSQL — native Windows service, ví dụ `postgresql-x64-17`, port **5433** (không phải 5432 mặc định)
 - Redis — binary portable (`redis-server.exe`), **không dùng port 6379 mặc định nếu máy đã có Redis khác đang chạy** (xem 1.2)
 - `cloudflared` (Cloudflare Tunnel client) — cài qua `winget install --id Cloudflare.cloudflared -e`
-- File `.env` ở mỗi thư mục `user-service/`, `trip-service/`, `gateway-service/` (copy từ `.env.example`, điền giá trị thật — JWT_SECRET phải **giống hệt nhau** ở cả 3 service)
+- File `.env` ở mỗi thư mục `user-service/`, `trip-service/`, `gateway-service/` (copy từ `.env.example`, điền giá trị thật — `JWT_PUBLIC_KEY` ở `trip-service`/`gateway-service` phải **giống hệt** public key tương ứng với `JWT_PRIVATE_KEY` ở `user-service`; xem `user-service/README.md` để sinh cặp khóa RS256, và `docs/ARCHITECTURE.md` §15)
 
 ### 1.1. Khởi động PostgreSQL
 

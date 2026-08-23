@@ -2,7 +2,7 @@
 
 Tài liệu này cung cấp bối cảnh cho Claude Code khi làm việc trên bất kỳ repo nào thuộc hệ thống này. Đọc kỹ trước khi sinh code.
 
-> **Tài liệu liên quan** (bổ sung 2026-08-22): [ARCHITECTURE.md](./ARCHITECTURE.md) mô tả cách hệ thống *thực sự* vận hành — sơ đồ kiến trúc, sơ đồ tuần tự từng luồng nghiệp vụ, tổng hợp từ code thật. [DEPLOYMENT.md](./DEPLOYMENT.md) hướng dẫn deploy thủ công backend + web. [API.md](./API.md) mô tả từng endpoint kèm `curl` mẫu, đi cùng [postman/travel-manager.postman_collection.json](./postman/travel-manager.postman_collection.json).
+> **Tài liệu liên quan** (bổ sung 2026-08-22): [ARCHITECTURE.md](./ARCHITECTURE.md) mô tả cách hệ thống *thực sự* vận hành — sơ đồ kiến trúc, sơ đồ tuần tự từng luồng nghiệp vụ, tổng hợp từ code thật. [DEPLOYMENT.md](./DEPLOYMENT.md) hướng dẫn deploy thủ công backend + web. [API.md](./API.md) mô tả từng endpoint kèm `curl` mẫu, đi cùng [postman/travel-manager.postman_collection.json](./postman/travel-manager.postman_collection.json). [CHANGELOG.md](./CHANGELOG.md) (bổ sung 2026-08-23) tóm tắt các thay đổi lớn theo mốc thời gian trên toàn hệ thống.
 
 ## 1. Bối cảnh dự án
 
