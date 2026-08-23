@@ -64,7 +64,7 @@
             <artifactId>flyway-database-postgresql</artifactId>
         </dependency>
 
-        <!-- Verifies JWTs issued by user-service (shared JWT_SECRET); trip-service never issues tokens. -->
+        <!-- Verifies JWTs issued by user-service (RS256, public key only); trip-service never issues tokens. -->
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-api</artifactId>

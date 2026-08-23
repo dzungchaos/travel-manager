@@ -19,7 +19,7 @@ Xem thêm bối cảnh kỹ thuật đầy đủ tại [CLAUDE.md](./CLAUDE.md) 
 cp .env.example .env
 ```
 
-Đặc biệt lưu ý: `JWT_SECRET` **phải giống hệt** giá trị đang dùng ở `user-service` — trip-service chỉ verify token do user-service phát hành, không tự phát hành token.
+Đặc biệt lưu ý: `JWT_PUBLIC_KEY` **phải giống hệt** public key tương ứng với private key đang dùng ở `user-service` (2026-08-23: đổi từ secret đối xứng `JWT_SECRET` sang cặp khóa RS256 — trip-service giờ chỉ giữ public key, không còn giữ secret có thể dùng để ký token). Xem `user-service/README.md` để biết cách sinh cặp khóa.
 
 ## Build & chạy
 
@@ -81,10 +81,11 @@ Tất cả endpoint dưới `/api/v1`, đều yêu cầu `Authorization: Bearer 
 
 ## Trạng thái hiện tại
 
+- [x] **JWT chuyển sang RS256** (2026-08-23, vá lỗ hổng): service này giờ chỉ giữ public key để verify (không còn giữ secret có thể ký token giả). Verify thật: gọi endpoint bảo vệ qua Gateway bằng token do user-service (RS256) phát hành, xác nhận verify đúng. Xem `docs/ARCHITECTURE.md` §15.
 - [x] **Vá CSV/Formula Injection ở xuất Excel** (2026-08-23): `ExpenseExportService` escape mọi chuỗi người dùng nhập bắt đầu bằng `=`/`+`/`-`/`@`. Verify thật: tạo khoản chi với title dạng công thức qua API thật, xuất Excel, kiểm tra XML bên trong file xác nhận đã escape. Xem `docs/ARCHITECTURE.md` §14.
 - [x] Khung project Maven (Spring Boot 4.1.0, Java 21) + cấu hình theo profile (`local`, `dev`).
 - [x] Entity/Repository cho `Trip`, `TripMember`, `Place`, `Expense`, `ExpenseSplit`, `TripNote` + Flyway migration (`V1`–`V7`).
-- [x] Cấu hình nền: Security (JWT resource-server verify-only, dùng chung secret với user-service), Redis, `RestClient` gọi sang user-service, `category-keywords.yml`.
+- [x] Cấu hình nền: Security (JWT resource-server, verify-only bằng public key RS256), Redis, `RestClient` gọi sang user-service, `category-keywords.yml`.
 - [x] Logic nghiệp vụ đầy đủ: chuyến đi (CRUD/tìm kiếm/lọc), thành viên (validate bạn bè qua user-service), chi tiêu (gợi ý category, chia tiền tùy chỉnh/tự động, liên kết địa điểm), công nợ (netting + quy đổi tỷ giá tĩnh), địa điểm (thủ công + lọc theo thời gian).
 - [x] **Ghi chú chuyến đi** (2026-08-22): CRUD đơn giản, mọi thành viên đều thêm/xem/xóa được — xem CLAUDE.md §7.1.
 - [x] **Xuất Excel chi tiêu** (2026-08-22): `GET /trips/{tripId}/expenses/export`, dùng Apache POI, 2 sheet (Chi tiêu + Công nợ). **Xuất Google Sheet: đã quyết định không làm** — xem CLAUDE.md §7.2.

@@ -122,7 +122,7 @@ DB_PASSWORD=
 REDIS_HOST=localhost
 REDIS_PORT=6379
 
-JWT_SECRET=            # dùng chung secret với user-service để verify token (resource server)
+JWT_PUBLIC_KEY=        # public key RS256 tương ứng với private key ở user-service, chỉ để verify token (resource server) — xem user-service/README.md
 
 USER_SERVICE_BASE_URL=http://localhost:8281
 
