@@ -19,15 +19,18 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
     private final TokenService tokenService;
+    private final TelegramNotifierService telegramNotifierService;
 
     public AuthService(UserRepository userRepository,
                         PasswordEncoder passwordEncoder,
                         JwtTokenProvider jwtTokenProvider,
-                        TokenService tokenService) {
+                        TokenService tokenService,
+                        TelegramNotifierService telegramNotifierService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtTokenProvider = jwtTokenProvider;
         this.tokenService = tokenService;
+        this.telegramNotifierService = telegramNotifierService;
     }
 
     @Transactional
@@ -43,6 +46,7 @@ public class AuthService {
                 .build();
         user = userRepository.save(user);
 
+        telegramNotifierService.notifyNewRegistration(user.getPhoneNumber(), user.getDisplayName());
         return issueTokens(user);
     }
 

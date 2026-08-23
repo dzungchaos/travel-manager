@@ -38,12 +38,14 @@ class AuthServiceTest {
     private JwtTokenProvider jwtTokenProvider;
     @Mock
     private TokenService tokenService;
+    @Mock
+    private TelegramNotifierService telegramNotifierService;
 
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(userRepository, passwordEncoder, jwtTokenProvider, tokenService);
+        authService = new AuthService(userRepository, passwordEncoder, jwtTokenProvider, tokenService, telegramNotifierService);
     }
 
     @Test
@@ -63,6 +65,7 @@ class AuthServiceTest {
         assertThat(response.accessToken()).isEqualTo("access-token");
         assertThat(response.refreshToken()).isEqualTo("refresh-token");
         verify(passwordEncoder).encode("plain");
+        verify(telegramNotifierService).notifyNewRegistration(PHONE, "Alice");
     }
 
     @Test

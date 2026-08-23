@@ -96,7 +96,7 @@ psql -h localhost -p 5433 -U selfutil -d travel_manager -c "\dt user_service.*"
 Tất cả endpoint dưới `/api/v1`. Trừ `/auth/**` và `/admin/**`, các endpoint còn lại yêu cầu header `Authorization: Bearer <access_token>`.
 
 **Auth**
-- `POST /auth/register` — `{phoneNumber, password, displayName}` → `{accessToken, refreshToken}` (201)
+- `POST /auth/register` — `{phoneNumber, password, displayName}` → `{accessToken, refreshToken}` (201); báo Telegram admin ngay khi có tài khoản mới (best-effort, xem `docs/ARCHITECTURE.md` §4.1)
 - `POST /auth/login` — `{phoneNumber, password}` → `{accessToken, refreshToken}`
 - `POST /auth/refresh` — nhận refresh token từ cookie `httpOnly` (web-app) hoặc body `{refreshToken}` (mobile-app, ưu tiên cookie nếu có cả hai) → cặp token mới (refresh token cũ bị revoke — rotation); response luôn set lại cookie
 - `POST /auth/logout` — (2026-08-23) revoke refresh token (từ cookie hoặc body) + xóa cookie → 204
@@ -121,6 +121,7 @@ Tất cả endpoint dưới `/api/v1`. Trừ `/auth/**` và `/admin/**`, các en
 
 ## Trạng thái hiện tại
 
+- [x] **Báo Telegram admin khi có tài khoản mới đăng ký** (2026-08-23): `AuthService.register()` gọi `TelegramNotifierService.notifyNewRegistration()` (best-effort, không làm fail request nếu gửi thất bại). Đi kèm: thêm timeout tường minh (connect/read 5s) cho `RestClient` gọi Telegram — phát hiện qua verify thật rằng lần gọi đầu tiên (cold TLS handshake) có thể vượt quá timeout 10s của Gateway, gây `502` giả (request thực ra đã thành công). Xem `docs/ARCHITECTURE.md` §4.1.
 - [x] **JWT chuyển sang RS256** (2026-08-23, vá lỗ hổng): chỉ service này giữ private key để ký; `trip-service`/`gateway-service` chỉ giữ public key để verify. Verify thật: login qua Gateway, token có `"alg":"RS256"`, gọi thành công endpoint bảo vệ ở cả `trip-service`. Xem `docs/ARCHITECTURE.md` §15.
 - [x] **`X-Admin-Key` so sánh constant-time + báo động Telegram khi sai** (2026-08-23, vá lỗ hổng): `MessageDigest.isEqual()` thay cho `String.equals()`; sai key gọi `TelegramNotifierService.notifyAdminKeyMismatch()`; thêm rate limit 5 lần/giờ cho `/admin/reset-password`. Verify thật qua Gateway. Xem `docs/ARCHITECTURE.md` §15.
 - [x] **Refresh token chuyển sang cookie `httpOnly`** (2026-08-23, vá lỗ hổng): `/register`, `/login`, `/refresh` set cookie `refreshToken` (`HttpOnly; Secure; SameSite=None`); thêm `/logout`. `/refresh` nhận cả cookie (web) lẫn JSON body (mobile). Verify thật qua Browser: `document.cookie` không lộ token, reload giữ phiên qua silent refresh, logout xóa cookie + revoke token. Xem `docs/ARCHITECTURE.md` §15.
