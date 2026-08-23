@@ -28,6 +28,12 @@ public class CorsConfig {
         configuration.setAllowedOrigins(List.copyOf(corsProperties.allowedOrigins()));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        // Required so the browser sends/accepts the httpOnly refresh-token cookie cross-origin
+        // (2026-08-23 security fix — web-app's domain and the Gateway's are always different
+        // origins here, e.g. *.vercel.app vs *.trycloudflare.com). Safe to combine with a
+        // wildcard-free, explicit allowedOrigins list above — the browser rejects
+        // Allow-Credentials with a wildcard Allow-Origin, which we never send.
+        configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

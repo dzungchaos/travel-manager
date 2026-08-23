@@ -63,7 +63,7 @@ gateway-service/
 Biến môi trường cần có trong `.env` / export trước khi chạy (không hardcode trong code hay commit `.env` thật, chỉ commit `.env.example`):
 
 ```
-JWT_SECRET=
+JWT_PUBLIC_KEY=        # public key RS256 tương ứng với private key ở user-service, chỉ để verify token — xem user-service/README.md
 JWT_ACCESS_TOKEN_EXPIRATION_MINUTES=30
 USER_SERVICE_BASE_URL=http://localhost:8281
 TRIP_SERVICE_BASE_URL=http://localhost:8282

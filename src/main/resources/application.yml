@@ -15,7 +15,7 @@ management:
       show-details: always
 
 jwt:
-  secret: ${JWT_SECRET}
+  public-key: ${JWT_PUBLIC_KEY}
 
 gateway:
   user-service-base-url: ${USER_SERVICE_BASE_URL:http://localhost:8281}

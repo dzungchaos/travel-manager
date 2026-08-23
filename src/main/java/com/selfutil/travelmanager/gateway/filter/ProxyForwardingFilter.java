@@ -83,7 +83,15 @@ public class ProxyForwardingFilter extends OncePerRequestFilter {
             copyRequestHeaders(request, requestSpec);
             requestSpec.header("X-Forwarded-For", resolveClientIp(request));
 
-            var downstreamResponse = requestSpec.body(requestBody)
+            // Only attach a body (and let RestClient negotiate a Content-Type for it) when the
+            // client actually sent one — RequestBodySpec.body(byte[]) sets Content-Type:
+            // application/octet-stream even for an empty array, which downstream Spring
+            // controllers using @RequestBody(required = false) then reject outright (e.g. the
+            // cookie-only POST /auth/refresh, which has no body at all).
+            RestClient.RequestHeadersSpec<?> finalRequestSpec =
+                    requestBody.length > 0 ? requestSpec.body(requestBody) : requestSpec;
+
+            var downstreamResponse = finalRequestSpec
                     .retrieve()
                     .onStatus(HttpStatusCode::isError, (req, res) -> {
                         // no-op: we forward every status code as-is, we never want retrieve() to throw here
