@@ -1,0 +1,3 @@
+# State file written by start-all.ps1, read by check-system.ps1 — regenerated automatically,
+# holds a temporary public Cloudflare Tunnel URL (rotates whenever cloudflared restarts).
+tunnel-url.txt

@@ -46,3 +46,11 @@ Toàn bộ đã được **verify thật qua API/Browser thật**, không chỉ 
 ### Nút "Cấp lại mật khẩu" ngay trong tin nhắn Telegram
 
 Tin nhắn thông báo "quên mật khẩu" giờ kèm 1 nút bấm — admin bấm là cấp lại mật khẩu ngay, mật khẩu mới hiện thẳng trong Telegram, không cần tự gọi API admin thủ công nữa (cách cũ vẫn còn, hoạt động song song). Nhận diện nút bấm qua long-polling `getUpdates` trong 1 thread nền của `user-service` (cố ý không dùng webhook, vì backend không phải lúc nào cũng chạy và webhook cần mở endpoint public mới). Có kiểm tra người bấm đúng là admin đã cấu hình trước khi xử lý. Đã verify thật: bấm nút thật trên Telegram, xác nhận DB cập nhật đúng. Xem `docs/ARCHITECTURE.md` §5.
+
+## 2026-09-02
+
+### Script tự động kiểm tra & khởi động lại hệ thống
+
+Thêm `docs/check-system.bat` + `docs/start-all.bat` (kèm `.ps1` tương ứng và `run-service.ps1`) — double-click là kiểm tra/khởi động lại toàn bộ Redis, 3 service backend, Cloudflare Tunnel, và redeploy frontend Vercel nếu URL tunnel đổi, thay vì phải làm thủ công từng bước mỗi khi khởi động lại máy. Xem `docs/DEPLOYMENT.md` Phần 0.
+
+**Bug phát hiện khi verify thật**: lần đầu viết `start-all.ps1`, cách khởi động mỗi service qua `Start-Process powershell -ArgumentList "-NoExit","-Command",$cmd` (nhồi toàn bộ các biến `.env` — bao gồm 2 khóa RS256 dài ~1600 ký tự — vào 1 chuỗi `-Command` duy nhất) khiến `user-service` không lên được, dù compile/chạy thủ công hoàn toàn bình thường; nghi do `Start-Process` dựng lại command-line sai khi chuỗi quá dài/có nhiều dấu nháy đơn lồng nhau. Sửa bằng cách tách thành `run-service.ps1` — mỗi service tự đọc `.env` của chính nó từ đĩa thay vì nhận giá trị qua tham số dòng lệnh, tránh hoàn toàn vấn đề dựng chuỗi.

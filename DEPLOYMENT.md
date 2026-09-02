@@ -6,6 +6,23 @@ Có 2 phần độc lập: **Backend** (chạy trên PC cá nhân, không deploy
 
 ---
 
+## Phần 0 — Script tự động kiểm tra & khởi động lại (bổ sung 2026-09-02)
+
+Sau khi khởi động lại máy/đăng xuất Windows, toàn bộ Redis + 3 service + Cloudflare Tunnel đều tắt (đã verify thật — không tự sống sót qua reboot/sign-out). Thay vì làm thủ công từng bước ở Phần 1–2 mỗi lần, dùng 2 file trong chính thư mục `docs/` này:
+
+- **`check-system.bat`** — kiểm tra PostgreSQL, Redis, cả 3 service, Cloudflare Tunnel, và frontend Vercel. Nếu tất cả đều ổn thì báo "OK" rồi dừng. Nếu có gì chưa chạy đúng, **tự động gọi `start-all.bat`** để khởi động lại + redeploy frontend nếu cần.
+- **`start-all.bat`** — khởi động toàn bộ từ đầu: Redis → 3 service (chờ tới khi healthy) → Cloudflare Tunnel (giữ nguyên URL cũ nếu tunnel cũ vẫn còn sống, chỉ tạo tunnel mới khi cần) → cập nhật `VITE_GATEWAY_BASE_URL` trên Vercel + redeploy (chỉ khi URL tunnel đổi). An toàn để chạy lại nhiều lần — thành phần nào đã chạy sẽ tự bỏ qua, không khởi động trùng.
+
+**Cách dùng:** double-click `check-system.bat` (hoặc `start-all.bat` nếu muốn bắt buộc khởi động lại toàn bộ). Cả 2 chỉ là wrapper `.bat` mỏng gọi `.ps1` cùng tên (`-ExecutionPolicy Bypass` sẵn trong wrapper nên không cần đổi policy PowerShell thủ công) — `run-service.ps1` là script con dùng chung để chạy từng service (tự đọc `.env` của chính service đó rồi gọi `mvn spring-boot:run`, ghi log ra `run.log` như bình thường).
+
+**Lưu ý:**
+- Postgres **không** được script tự khởi động (chạy như Windows Service, tự bật cùng máy) — nếu Postgres báo lỗi, phải bật thủ công qua `services.msc` (xem 1.1).
+- URL tunnel hiện tại được lưu ở `docs/tunnel-url.txt` (tự sinh, không commit — đã thêm vào `.gitignore`) để script biết tunnel cũ còn sống hay không mà không cần hỏi lại Vercel.
+- Mỗi service mở 1 cửa sổ PowerShell riêng (`-NoExit`) để dễ theo dõi — đóng cửa sổ đó là tắt luôn service tương ứng.
+- Nếu cần debug sâu hơn, các bước thủ công chi tiết vẫn còn đầy đủ ở Phần 1–2 bên dưới.
+
+---
+
 ## Phần 1 — Backend: bật 3 service + Redis + CSDL + Tunnel
 
 ### 1.0. Yêu cầu môi trường (chỉ cần làm 1 lần khi setup máy mới)
