@@ -121,3 +121,11 @@ GATEWAY_BASE_URL=http://<IP_LAN_cua_may_chay_backend>:8280
 - Refresh token lưu qua `secureStorage.ts` (keychain), không lưu plain trong `AsyncStorage` nếu tránh được.
 - Test trên Android thật + emulator trước khi coi 1 tính năng là "xong" — do khác biệt về network config (mục 4).
 - Không hardcode `GATEWAY_BASE_URL`, đọc qua `react-native-config`.
+
+### 6.1 Bổ sung 2026-09-07 (áp dụng cho code mới và khi sửa code cũ)
+
+- **Không hardcode màu.** Mọi màu lấy từ `useAppTheme().colors`; token màu chỉ khai báo ở `src/theme/palette.ts`. Màu cố định sẽ hỏng ở Night Mode (các màu xám `#666`/`#999` cũ gần như vô hình trên nền tối).
+- **Cleanup mọi thứ đăng ký trong `useEffect`** — listener (NetInfo, AppState), timer, subscription, và abort request đang bay. Provider sống suốt vòng đời app nên rò rỉ ở đây không bao giờ tự khỏi.
+- **`useMemo` cho context value.** Không có nó thì object đổi identity mỗi lần render và ép mọi consumer render lại vô ích.
+- **Tầng lõi không phụ thuộc vào feature.** `AuthContext`/`axiosClient` không được import từ `src/features/**`; nếu một feature cần phản ứng với việc đăng xuất thì tự nó theo dõi trạng thái auth (như `FinanceProvider` đang làm). Làm ngược lại thì mỗi feature thêm vào sau đều bị đấu dây vào luồng logout, và unit test của auth sẽ kéo theo cả native module của feature đó.
+- **Feature lớn đặt trong `src/features/<tên>/`** với đủ tầng riêng (storage/api/sync/screens), thay vì rải vào `src/screens` + `src/api` chung — xem `src/features/finance/` làm mẫu.
