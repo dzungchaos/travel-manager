@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
+import ErrorText from "../../components/common/ErrorText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "../../navigation/types";
 import { useAuth } from "../../hooks/useAuth";
@@ -54,11 +55,7 @@ export default function LoginScreen({ navigation }: Props) {
         style={styles.input}
         testID="login-password-input"
       />
-      {error && (
-        <Text variant="bodyMedium" style={styles.error} testID="login-error">
-          {error}
-        </Text>
-      )}
+      <ErrorText testID="login-error">{error}</ErrorText>
       <Button
         mode="contained"
         onPress={handleSubmit}
@@ -84,6 +81,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", padding: 24 },
   title: { textAlign: "center", marginBottom: 24 },
   input: { marginBottom: 12 },
-  error: { color: "#d32f2f", marginBottom: 12, textAlign: "center" },
   links: { flexDirection: "row", justifyContent: "space-between" },
 });

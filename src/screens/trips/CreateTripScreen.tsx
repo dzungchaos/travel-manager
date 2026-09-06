@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Chip, Text, TextInput } from "react-native-paper";
+import ErrorText from "../../components/common/ErrorText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
 import * as tripApi from "../../api/tripApi";
@@ -65,11 +66,7 @@ export default function CreateTripScreen({ navigation }: Props) {
         ))}
       </View>
 
-      {error && (
-        <Text variant="bodyMedium" style={styles.error}>
-          {error}
-        </Text>
-      )}
+      <ErrorText>{error}</ErrorText>
 
       <Button mode="contained" onPress={handleSubmit} loading={submitting} style={styles.submit}>
         Tạo chuyến đi
@@ -84,6 +81,5 @@ const styles = StyleSheet.create({
   label: { marginBottom: 8, marginTop: 8 },
   currencyRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
   chip: { marginRight: 4, marginBottom: 4 },
-  error: { color: "#d32f2f", marginBottom: 12, textAlign: "center" },
   submit: { marginTop: 8 },
 });

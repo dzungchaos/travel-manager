@@ -6,6 +6,7 @@ import type { TripsStackParamList } from "../../navigation/types";
 import * as tripApi from "../../api/tripApi";
 import type { Trip, TripMember } from "../../api/tripApi";
 import TripMemberPicker from "../../components/trip/TripMemberPicker";
+import MutedText from "../../components/common/MutedText";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import { formatDate } from "../../utils/dateFormatter";
 import { extractErrorMessage } from "../../utils/errorMessage";
@@ -46,9 +47,9 @@ export default function TripDetailScreen({ route, navigation }: Props) {
         <Text variant="titleLarge">{trip.name}</Text>
         <Chip>{trip.defaultCurrency}</Chip>
       </View>
-      <Text variant="bodyMedium" style={styles.dates}>
+      <MutedText variant="bodyMedium" style={styles.dates}>
         {formatDate(trip.startDate)} - {formatDate(trip.endDate)}
-      </Text>
+      </MutedText>
 
       <View style={styles.navCards}>
         <Card
@@ -80,7 +81,7 @@ export default function TripDetailScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   container: { padding: 16 },
   header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  dates: { color: "#666", marginBottom: 16 },
+  dates: { marginBottom: 16 },
   navCards: { gap: 8, marginBottom: 16 },
   navCard: { marginBottom: 4 },
 });

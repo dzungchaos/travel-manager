@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Button, FAB, Snackbar, Text } from "react-native-paper";
+import EmptyState from "../../components/common/EmptyState";
 import * as Sharing from "expo-sharing";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
@@ -81,7 +82,7 @@ export default function ExpenseListScreen({ route, navigation }: Props) {
         <FlatList
           data={expenses}
           keyExtractor={(item) => String(item.id)}
-          ListEmptyComponent={<Text style={styles.empty}>Chưa có khoản chi nào</Text>}
+          ListEmptyComponent={<EmptyState message="Chưa có khoản chi nào" icon="receipt" />}
           renderItem={({ item }) => <ExpenseCard expense={item} members={members} places={places} />}
         />
       )}
@@ -102,7 +103,6 @@ export default function ExpenseListScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
-  empty: { textAlign: "center", marginTop: 32, color: "#999" },
   exportButton: { alignSelf: "flex-start", marginBottom: 8 },
   fab: { position: "absolute", right: 16, bottom: 16 },
 });

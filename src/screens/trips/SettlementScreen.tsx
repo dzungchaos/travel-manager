@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Chip, List, Text } from "react-native-paper";
+import EmptyState from "../../components/common/EmptyState";
+import ErrorText from "../../components/common/ErrorText";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
@@ -27,9 +29,9 @@ export default function SettlementScreen({ route }: Props) {
   }, [tripId]);
 
   if (loading) return <LoadingSpinner />;
-  if (error) return <Text style={styles.error}>{error}</Text>;
+  if (error) return <ErrorText style={styles.errorBlock}>{error}</ErrorText>;
   if (!settlement || settlement.transactions.length === 0) {
-    return <Text style={styles.empty}>Không có công nợ cần thanh toán</Text>;
+    return <EmptyState message="Không có công nợ cần thanh toán" icon="check-circle-outline" />;
   }
 
   return (
@@ -60,6 +62,5 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
   subtitle: { marginBottom: 12 },
   amount: { alignSelf: "center", fontWeight: "600" },
-  empty: { textAlign: "center", marginTop: 32, color: "#999" },
-  error: { textAlign: "center", marginTop: 32, color: "#d32f2f" },
+  errorBlock: { marginTop: 32 },
 });

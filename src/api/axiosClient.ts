@@ -24,7 +24,9 @@ axiosClient.interceptors.request.use((config) => {
 // can't call React hooks directly, hence this small callback indirection.
 let onAuthFailure: (() => void) | null = null;
 
-export function setOnAuthFailure(handler: () => void): void {
+/** Pass `null` to detach (AuthProvider does this on unmount so this module-level slot never
+ * keeps a closure over an unmounted component alive). */
+export function setOnAuthFailure(handler: (() => void) | null): void {
   onAuthFailure = handler;
 }
 

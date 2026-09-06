@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { Button, Snackbar, Text, TextInput } from "react-native-paper";
+import { Button, Divider, Snackbar, TextInput } from "react-native-paper";
+import MutedText from "../../components/common/MutedText";
+import ThemeModePicker from "../../components/common/ThemeModePicker";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { ProfileStackParamList } from "../../navigation/types";
 import { useAuth } from "../../hooks/useAuth";
@@ -36,17 +38,22 @@ export default function ProfileScreen({ navigation }: Props) {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text variant="bodyMedium" style={styles.phone}>
+      <MutedText variant="bodyMedium" style={styles.phone}>
         Số điện thoại: {user?.phoneNumber}
-      </Text>
+      </MutedText>
       <TextInput mode="outlined" label="Tên hiển thị" value={displayName} onChangeText={setDisplayName} style={styles.input} />
       <TextInput mode="outlined" label="Ảnh đại diện (URL)" value={avatarUrl} onChangeText={setAvatarUrl} style={styles.input} />
       <Button mode="contained" onPress={handleSave} loading={saving} style={styles.input}>
         Lưu thay đổi
       </Button>
-      <Button onPress={() => navigation.navigate("ChangePassword")} style={styles.input}>
+      <Button onPress={() => navigation.navigate("ChangePassword")} style={styles.spacedButton}>
         Đổi mật khẩu
       </Button>
+
+      <Divider style={styles.divider} />
+      <ThemeModePicker />
+      <Divider style={styles.divider} />
+
       <Button mode="outlined" onPress={() => logout()}>
         Đăng xuất
       </Button>
@@ -60,6 +67,8 @@ export default function ProfileScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { padding: 16 },
-  phone: { marginBottom: 16, color: "#666" },
+  phone: { marginBottom: 16 },
   input: { marginBottom: 12 },
+  spacedButton: { marginBottom: 4 },
+  divider: { marginVertical: 16 },
 });

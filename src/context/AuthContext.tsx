@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import * as authApi from "../api/authApi";
 import * as userApi from "../api/userApi";
 import { refreshTokens, setOnAuthFailure } from "../api/axiosClient";
@@ -22,17 +22,46 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // True until the initial silent-refresh bootstrap (below) settles, so navigation can
   // avoid flashing the auth stack before we've had a chance to restore the session.
   const [isLoading, setIsLoading] = useState(true);
+  // Guards against setting state after unmount when an in-flight request resolves late.
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const logout = useCallback(async () => {
+    // Best-effort server-side revoke first: if it fails (offline, server down) we still clear
+    // the local session below, so the UI never gets stuck "logged in" because of the network.
+    try {
+      const refreshToken = await getRefreshToken();
+      if (refreshToken) {
+        await authApi.logout(refreshToken);
+      }
+    } catch {
+      // Intentionally ignored — see above.
+    }
     await clearTokens();
-    setUser(null);
+    if (isMountedRef.current) {
+      setUser(null);
+    }
   }, []);
 
   useEffect(() => {
     setOnAuthFailure(() => {
-      logout();
+      // The refresh token is already known-invalid here, so skip the server round-trip that
+      // logout() would make and just drop the local session.
+      void clearTokens();
+      if (isMountedRef.current) {
+        setUser(null);
+      }
     });
-  }, [logout]);
+    // Detach on unmount so the module-level axios interceptor never holds a stale closure
+    // over an unmounted provider's setState.
+    return () => setOnAuthFailure(null);
+  }, []);
 
   // Access token lives in memory only, so an app restart loses it — restore the session
   // from the persisted (secure-store) refresh token, if any.
@@ -40,21 +69,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async function bootstrap() {
       const existingRefreshToken = await getRefreshToken();
       if (!existingRefreshToken) {
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
         return;
       }
       try {
         // Goes through the shared refreshTokens() rather than authApi.refresh() directly —
         // see axiosClient.ts for why (single-use refresh tokens + concurrent-call race).
         await refreshTokens();
-        setUser(await userApi.getMyProfile());
+        const profile = await userApi.getMyProfile();
+        if (isMountedRef.current) {
+          setUser(profile);
+        }
       } catch {
         await clearTokens();
       } finally {
-        setIsLoading(false);
+        if (isMountedRef.current) {
+          setIsLoading(false);
+        }
       }
     }
-    bootstrap();
+    void bootstrap();
   }, []);
 
   const login = useCallback(async (input: { phoneNumber: string; password: string }) => {
@@ -84,15 +120,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return profile;
   }, []);
 
-  const value: AuthContextValue = {
-    user,
-    isAuthenticated: Boolean(user),
-    isLoading,
-    login,
-    register,
-    logout,
-    refreshProfile,
-  };
+  // Memoised: without this the object identity changes on every provider render, forcing every
+  // consumer to re-render even when nothing it uses actually changed.
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      isAuthenticated: Boolean(user),
+      isLoading,
+      login,
+      register,
+      logout,
+      refreshProfile,
+    }),
+    [user, isLoading, login, register, logout, refreshProfile]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

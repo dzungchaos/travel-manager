@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
+import ErrorText from "../../components/common/ErrorText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "../../navigation/types";
 import { useAuth } from "../../hooks/useAuth";
@@ -52,11 +53,7 @@ export default function RegisterScreen({ navigation }: Props) {
           style={styles.input}
         />
         <TextInput mode="outlined" label="Mật khẩu" secureTextEntry value={password} onChangeText={setPassword} style={styles.input} />
-        {error && (
-          <Text variant="bodyMedium" style={styles.error}>
-            {error}
-          </Text>
-        )}
+        <ErrorText>{error}</ErrorText>
         <Button mode="contained" onPress={handleSubmit} loading={submitting} style={styles.input}>
           Đăng ký
         </Button>
@@ -73,5 +70,4 @@ const styles = StyleSheet.create({
   container: { justifyContent: "center", padding: 24, flexGrow: 1 },
   title: { textAlign: "center", marginBottom: 24 },
   input: { marginBottom: 12 },
-  error: { color: "#d32f2f", marginBottom: 12, textAlign: "center" },
 });

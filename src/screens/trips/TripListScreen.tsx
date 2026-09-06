@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Chip, FAB, List, Searchbar, Text } from "react-native-paper";
+import EmptyState from "../../components/common/EmptyState";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
 import { useTrips } from "../../hooks/useTrips";
@@ -28,7 +29,7 @@ export default function TripListScreen({ navigation }: Props) {
         <FlatList
           data={trips}
           keyExtractor={(item) => String(item.id)}
-          ListEmptyComponent={<Text style={styles.empty}>Chưa có chuyến đi nào</Text>}
+          ListEmptyComponent={<EmptyState message="Chưa có chuyến đi nào" icon="compass-outline" />}
           renderItem={({ item }) => (
             <List.Item
               title={item.name}
@@ -49,6 +50,5 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   filters: { padding: 16, gap: 8 },
   searchbar: { marginBottom: 8 },
-  empty: { textAlign: "center", marginTop: 32, color: "#999" },
   fab: { position: "absolute", right: 16, bottom: 16 },
 });

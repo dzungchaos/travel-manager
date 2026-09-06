@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Checkbox, Chip, Menu, SegmentedButtons, Switch, Text, TextInput } from "react-native-paper";
+import ErrorText from "../../components/common/ErrorText";
+import MutedText from "../../components/common/MutedText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
 import * as tripApi from "../../api/tripApi";
@@ -228,9 +230,9 @@ export default function ExpenseFormScreen({ route, navigation }: Props) {
         ))
       ) : (
         <View>
-          <Text variant="bodySmall" style={styles.muted}>
+          <MutedText style={styles.muted}>
             Nhập số tiền từng người phải trả (tổng phải khớp số tiền khoản chi):
-          </Text>
+          </MutedText>
           {members.map((m) => (
             <View key={m.userId} style={styles.input}>
               <CurrencyInput
@@ -290,11 +292,7 @@ export default function ExpenseFormScreen({ route, navigation }: Props) {
         </>
       )}
 
-      {error && (
-        <Text variant="bodyMedium" style={styles.error}>
-          {error}
-        </Text>
-      )}
+      <ErrorText>{error}</ErrorText>
 
       <Button mode="contained" onPress={handleSubmit} loading={submitting} style={styles.submit}>
         Thêm khoản chi
@@ -308,8 +306,7 @@ const styles = StyleSheet.create({
   input: { marginBottom: 12 },
   row: { marginBottom: 12 },
   label: { marginTop: 4, marginBottom: 8 },
-  muted: { color: "#666", marginBottom: 8 },
+  muted: { marginBottom: 8 },
   switchRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginVertical: 12 },
-  error: { color: "#d32f2f", marginBottom: 12, textAlign: "center" },
   submit: { marginTop: 8, marginBottom: 32 },
 });

@@ -1,8 +1,9 @@
 import React from "react";
+import { View } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import type { MainTabParamList, ProfileStackParamList, TripsStackParamList } from "./types";
+import type { FinanceStackParamList, MainTabParamList, ProfileStackParamList, TripsStackParamList } from "./types";
 
 import TripListScreen from "../screens/trips/TripListScreen";
 import CreateTripScreen from "../screens/trips/CreateTripScreen";
@@ -16,9 +17,14 @@ import TripNotesScreen from "../screens/trips/TripNotesScreen";
 import FriendsScreen from "../screens/friends/FriendsScreen";
 import ProfileScreen from "../screens/profile/ProfileScreen";
 import ChangePasswordScreen from "../screens/profile/ChangePasswordScreen";
+import TransactionListScreen from "../features/finance/screens/TransactionListScreen";
+import TransactionFormScreen from "../features/finance/screens/TransactionFormScreen";
+import StatisticsScreen from "../features/finance/screens/StatisticsScreen";
+import CategoryManagerScreen from "../features/finance/screens/CategoryManagerScreen";
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 const TripsStack = createNativeStackNavigator<TripsStackParamList>();
+const FinanceStack = createNativeStackNavigator<FinanceStackParamList>();
 const ProfileStack = createNativeStackNavigator<ProfileStackParamList>();
 
 function TripsNavigator() {
@@ -38,6 +44,39 @@ function TripsNavigator() {
       <TripsStack.Screen name="Settlement" component={SettlementScreen} options={{ title: "Công nợ" }} />
       <TripsStack.Screen name="TripNotes" component={TripNotesScreen} options={{ title: "Ghi chú" }} />
     </TripsStack.Navigator>
+  );
+}
+
+function FinanceNavigator() {
+  return (
+    <FinanceStack.Navigator>
+      <FinanceStack.Screen
+        name="TransactionList"
+        component={TransactionListScreen}
+        options={({ navigation }) => ({
+          title: "Chi tiêu cá nhân",
+          // In the header rather than as extra tabs: both are occasional actions, and a
+          // four-item bottom bar is already at the point where labels start truncating.
+          headerRight: () => (
+            <View style={{ flexDirection: "row", gap: 16, marginRight: 8 }}>
+              <MaterialCommunityIcons
+                name="chart-donut"
+                size={22}
+                onPress={() => navigation.navigate("Statistics")}
+              />
+              <MaterialCommunityIcons
+                name="shape-outline"
+                size={22}
+                onPress={() => navigation.navigate("CategoryManager")}
+              />
+            </View>
+          ),
+        })}
+      />
+      <FinanceStack.Screen name="TransactionForm" component={TransactionFormScreen} options={{ title: "Giao dịch" }} />
+      <FinanceStack.Screen name="Statistics" component={StatisticsScreen} options={{ title: "Thống kê" }} />
+      <FinanceStack.Screen name="CategoryManager" component={CategoryManagerScreen} options={{ title: "Danh mục" }} />
+    </FinanceStack.Navigator>
   );
 }
 
@@ -63,6 +102,14 @@ export default function MainNavigator() {
         options={{
           title: "Chuyến đi",
           tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="compass-outline" color={color} size={size} />,
+        }}
+      />
+      <Tab.Screen
+        name="FinanceTab"
+        component={FinanceNavigator}
+        options={{
+          title: "Chi tiêu",
+          tabBarIcon: ({ color, size }) => <MaterialCommunityIcons name="wallet-outline" color={color} size={size} />,
         }}
       />
       <Tab.Screen

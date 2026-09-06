@@ -3,17 +3,38 @@ import { StatusBar } from "expo-status-bar";
 import { PaperProvider } from "react-native-paper";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "./src/context/AuthContext";
+import { ThemeProvider, useThemeContext } from "./src/context/ThemeContext";
+import { FinanceProvider } from "./src/features/finance/FinanceContext";
 import AppNavigator from "./src/navigation/AppNavigator";
+
+/**
+ * Split out from App so it sits *inside* ThemeProvider and can read the resolved theme —
+ * PaperProvider and the status bar both need it, and neither can be configured from outside.
+ */
+function ThemedApp() {
+  const { paperTheme, navigationTheme, isDark } = useThemeContext();
+
+  return (
+    <PaperProvider theme={paperTheme}>
+      <AuthProvider>
+        {/* Inside AuthProvider: the finance data is per-account, and its sync calls need a valid
+            access token, so it must never mount before authentication is settled. */}
+        <FinanceProvider>
+          <AppNavigator theme={navigationTheme} />
+        </FinanceProvider>
+      </AuthProvider>
+      {/* "light" here means light-coloured icons, i.e. what a dark background needs. */}
+      <StatusBar style={isDark ? "light" : "dark"} />
+    </PaperProvider>
+  );
+}
 
 export default function App() {
   return (
     <SafeAreaProvider>
-      <PaperProvider>
-        <AuthProvider>
-          <AppNavigator />
-        </AuthProvider>
-        <StatusBar style="auto" />
-      </PaperProvider>
+      <ThemeProvider>
+        <ThemedApp />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

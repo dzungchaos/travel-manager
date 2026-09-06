@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
+import ErrorText from "../../components/common/ErrorText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { AuthStackParamList } from "../../navigation/types";
 import * as authApi from "../../api/authApi";
@@ -63,11 +64,7 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
         onChangeText={setPhoneNumber}
         style={styles.input}
       />
-      {error && (
-        <Text variant="bodyMedium" style={styles.error}>
-          {error}
-        </Text>
-      )}
+      <ErrorText>{error}</ErrorText>
       <Button mode="contained" onPress={handleSubmit} loading={submitting} style={styles.input}>
         Gửi yêu cầu
       </Button>
@@ -81,7 +78,6 @@ export default function ForgotPasswordScreen({ navigation }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", padding: 24 },
   title: { textAlign: "center", marginBottom: 12 },
-  subtitle: { textAlign: "center", marginBottom: 24, color: "#666" },
+  subtitle: { textAlign: "center", marginBottom: 24 },
   input: { marginBottom: 12 },
-  error: { color: "#d32f2f", marginBottom: 12, textAlign: "center" },
 });

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Avatar, Button, FAB, List, Modal, Portal, SegmentedButtons, Snackbar, Text, TextInput } from "react-native-paper";
+import EmptyState from "../../components/common/EmptyState";
+import ErrorText from "../../components/common/ErrorText";
 import * as friendApi from "../../api/friendApi";
 import * as userApi from "../../api/userApi";
 import type { Friend } from "../../api/friendApi";
@@ -122,7 +124,7 @@ export default function FriendsScreen() {
         <FlatList
           data={friends}
           keyExtractor={(item) => String(item.friendshipId)}
-          ListEmptyComponent={<Text style={styles.empty}>Chưa có bạn bè nào</Text>}
+          ListEmptyComponent={<EmptyState message="Chưa có bạn bè nào" icon="account-group-outline" />}
           renderItem={({ item }) => (
             <List.Item
               title={item.displayName}
@@ -140,7 +142,7 @@ export default function FriendsScreen() {
         <FlatList
           data={pendingRequests}
           keyExtractor={(item) => String(item.friendshipId)}
-          ListEmptyComponent={<Text style={styles.empty}>Không có lời mời nào</Text>}
+          ListEmptyComponent={<EmptyState message="Không có lời mời nào" icon="account-group-outline" />}
           renderItem={({ item }) => (
             <List.Item
               title={item.displayName}
@@ -186,11 +188,7 @@ export default function FriendsScreen() {
             Tìm kiếm
           </Button>
 
-          {searchError && (
-            <Text variant="bodyMedium" style={styles.error}>
-              {searchError}
-            </Text>
-          )}
+          <ErrorText style={styles.errorSpacing}>{searchError}</ErrorText>
 
           {searchResult && (
             <View style={styles.resultRow}>
@@ -216,14 +214,13 @@ export default function FriendsScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   segmented: { margin: 16 },
-  empty: { textAlign: "center", marginTop: 32, color: "#999" },
   row: { flexDirection: "row" },
   fab: { position: "absolute", right: 16, bottom: 16 },
   modal: { backgroundColor: "white", margin: 24, padding: 20, borderRadius: 8 },
   modalTitle: { marginBottom: 4 },
-  modalSubtitle: { marginBottom: 12, color: "#666" },
+  modalSubtitle: { marginBottom: 12 },
   searchButton: { marginTop: 8 },
-  error: { color: "#d32f2f", marginTop: 12 },
+  errorSpacing: { marginTop: 12 },
   resultRow: { flexDirection: "row", alignItems: "center", marginTop: 16, gap: 8 },
   resultName: { flex: 1 },
 });

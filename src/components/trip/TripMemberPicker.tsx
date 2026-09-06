@@ -91,7 +91,7 @@ export default function TripMemberPicker({ tripId, members, onMemberAdded, onErr
 
 const styles = StyleSheet.create({
   results: { maxHeight: 240, marginTop: 8 },
-  empty: { textAlign: "center", padding: 16, color: "#999" },
-  added: { alignSelf: "center", color: "#999" },
+  empty: { textAlign: "center", padding: 16 },
+  added: { alignSelf: "center" },
   memberListTitle: { marginTop: 16, marginBottom: 4 },
 });

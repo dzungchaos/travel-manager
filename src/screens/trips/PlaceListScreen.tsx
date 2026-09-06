@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { FAB, Text } from "react-native-paper";
+import EmptyState from "../../components/common/EmptyState";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
 import * as placeApi from "../../api/placeApi";
@@ -43,7 +44,7 @@ export default function PlaceListScreen({ route, navigation }: Props) {
         <FlatList
           data={places}
           keyExtractor={(item) => String(item.id)}
-          ListEmptyComponent={<Text style={styles.empty}>Chưa có địa điểm nào</Text>}
+          ListEmptyComponent={<EmptyState message="Chưa có địa điểm nào" icon="map-marker-outline" />}
           renderItem={({ item }) => <PlaceCard place={item} />}
         />
       )}
@@ -55,6 +56,5 @@ export default function PlaceListScreen({ route, navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
-  empty: { textAlign: "center", marginTop: 32, color: "#999" },
   fab: { position: "absolute", right: 16, bottom: 16 },
 });

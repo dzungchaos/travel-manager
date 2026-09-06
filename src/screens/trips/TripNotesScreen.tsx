@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 import { Button, IconButton, List, Snackbar, Text, TextInput } from "react-native-paper";
+import EmptyState from "../../components/common/EmptyState";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
 import * as tripApi from "../../api/tripApi";
@@ -88,7 +89,7 @@ export default function TripNotesScreen({ route }: Props) {
         keyExtractor={(item) => String(item.id)}
         refreshing={loading}
         onRefresh={loadNotes}
-        ListEmptyComponent={!loading ? <Text style={styles.empty}>Chưa có ghi chú nào</Text> : null}
+        ListEmptyComponent={!loading ? <EmptyState message="Chưa có ghi chú nào" icon="note-text-outline" /> : null}
         renderItem={({ item }) => (
           <List.Item
             title={item.content}
@@ -110,5 +111,4 @@ const styles = StyleSheet.create({
   container: { flex: 1, padding: 16 },
   input: { marginBottom: 12 },
   addButton: { marginBottom: 12 },
-  empty: { textAlign: "center", marginTop: 32, color: "#999" },
 });

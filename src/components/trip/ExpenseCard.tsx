@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import { Card, Chip, Text } from "react-native-paper";
+import MutedText from "../common/MutedText";
 import type { Expense } from "../../api/expenseApi";
 import type { TripMember } from "../../api/tripApi";
 import type { Place } from "../../api/placeApi";
@@ -29,17 +30,17 @@ export default function ExpenseCard({ expense, members, places }: Props) {
         <Text variant="bodyMedium">
           {formatCurrency(expense.amount, expense.currency)} · {memberName(members, expense.paidBy)} đã trả
         </Text>
-        <Text variant="bodySmall" style={styles.muted}>
+        <MutedText>
           {formatDateTime(expense.spentAt)}
-        </Text>
+        </MutedText>
         {place && (
-          <Text variant="bodySmall" style={styles.muted}>
+          <MutedText>
             Địa điểm: {place.name}
-          </Text>
+          </MutedText>
         )}
-        <Text variant="bodySmall" style={styles.muted}>
+        <MutedText>
           Chia: {expense.splits.map((s) => `${memberName(members, s.userId)} (${formatCurrency(s.amount, expense.currency)})`).join(", ")}
-        </Text>
+        </MutedText>
       </Card.Content>
     </Card>
   );
@@ -48,5 +49,4 @@ export default function ExpenseCard({ expense, members, places }: Props) {
 const styles = StyleSheet.create({
   card: { marginBottom: 8 },
   chip: { alignSelf: "flex-start", marginVertical: 4 },
-  muted: { color: "#999" },
 });

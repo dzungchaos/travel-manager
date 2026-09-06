@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
+import ErrorText from "../../components/common/ErrorText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { TripsStackParamList } from "../../navigation/types";
 import * as placeApi from "../../api/placeApi";
@@ -44,11 +45,7 @@ export default function PlaceFormScreen({ route, navigation }: Props) {
         style={styles.input}
       />
       <TextInput mode="outlined" label="Ghi chú (tùy chọn)" value={note} onChangeText={setNote} style={styles.input} multiline />
-      {error && (
-        <Text variant="bodyMedium" style={styles.error}>
-          {error}
-        </Text>
-      )}
+      <ErrorText>{error}</ErrorText>
       <Button mode="contained" onPress={handleSubmit} loading={submitting}>
         Thêm địa điểm
       </Button>
@@ -59,5 +56,4 @@ export default function PlaceFormScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   container: { padding: 16 },
   input: { marginBottom: 12 },
-  error: { color: "#d32f2f", marginBottom: 12, textAlign: "center" },
 });
