@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: finance-service
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: ${SERVER_PORT:8283}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# Verify-only: finance-service never issues tokens, so it holds the RSA public key and nothing
+# that could sign one (docs/ARCHITECTURE.md §15).
+jwt:
+  public-key: ${JWT_PUBLIC_KEY}
