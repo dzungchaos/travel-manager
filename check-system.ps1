@@ -48,6 +48,7 @@ if (Test-Port 6380) {
 $services = @(
     @{ Name = "user-service (8281)"; Url = "http://localhost:8281/actuator/health" }
     @{ Name = "trip-service (8282)"; Url = "http://localhost:8282/actuator/health" }
+    @{ Name = "finance-service (8283)"; Url = "http://localhost:8283/actuator/health" }
     @{ Name = "gateway-service (8280)"; Url = "http://localhost:8280/actuator/health" }
 )
 foreach ($s in $services) {

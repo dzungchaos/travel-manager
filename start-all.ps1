@@ -62,16 +62,25 @@ if (Get-Process redis-server -ErrorAction SilentlyContinue) {
     Write-Host "      Da khoi dong."
 }
 
-# --- 2. 3 backend service ---
+# --- 2. Backend services ---
+# Single source of truth for the service list: adding a service means adding one line here, not
+# editing three separate places.
+$Services = @(
+    @{ Name = "user-service"; Port = 8281 }
+    @{ Name = "trip-service"; Port = 8282 }
+    @{ Name = "finance-service"; Port = 8283 }
+    @{ Name = "gateway-service"; Port = 8280 }
+)
+
 Write-Host "[2/5] Backend services..."
-Start-BackendService "user-service" 8281
-Start-BackendService "trip-service" 8282
-Start-BackendService "gateway-service" 8280
+foreach ($service in $Services) {
+    Start-BackendService $service.Name $service.Port
+}
 
 Write-Host "      Dang cho san sang (toi da 90 giay moi service)..."
-Wait-Health "user-service" "http://localhost:8281/actuator/health" | Out-Null
-Wait-Health "trip-service" "http://localhost:8282/actuator/health" | Out-Null
-Wait-Health "gateway-service" "http://localhost:8280/actuator/health" | Out-Null
+foreach ($service in $Services) {
+    Wait-Health $service.Name "http://localhost:$($service.Port)/actuator/health" | Out-Null
+}
 
 # --- 3. Cloudflare Tunnel ---
 Write-Host "[3/5] Cloudflare Tunnel..."

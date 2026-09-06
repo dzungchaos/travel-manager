@@ -4,13 +4,14 @@ Tài liệu này mô tả **cách hệ thống thực sự vận hành** (tổng
 
 ## 1. Tổng quan
 
-travel-manager là app quản lý chuyến đi nhóm + chia sẻ chi tiêu (kiểu Splitwise thu gọn) cho gia đình/bạn bè, quy mô <50 người dùng. Gồm 5 repo độc lập:
+travel-manager là app quản lý chuyến đi nhóm + chia sẻ chi tiêu (kiểu Splitwise thu gọn) cho gia đình/bạn bè, quy mô <50 người dùng, kèm phần **quản lý chi tiêu cá nhân** tách riêng (§16). Gồm 6 repo độc lập:
 
 | Repo | Vai trò | Port (local) |
 |---|---|---|
 | `gateway-service` | Điểm vào duy nhất cho mọi client — routing + xác thực JWT tập trung + CORS | `8280` |
 | `user-service` | Đăng ký/đăng nhập, quên/đổi mật khẩu, hồ sơ, bạn bè, phát hành JWT | `8281` |
 | `trip-service` | Chuyến đi, thành viên, chi tiêu, địa điểm, ghi chú, công nợ, xuất Excel | `8282` |
+| `finance-service` | Chi tiêu cá nhân (thu/chi, danh mục, thống kê) + đồng bộ offline — §16 | `8283` |
 | `web-app` | Frontend web/wap (React + Vite + antd), deploy lên Vercel | — |
 | `mobile-app` | App Android (Expo/React Native), build APK cài trực tiếp | — |
 
@@ -31,7 +32,8 @@ flowchart TB
         Gateway["gateway-service : 8280<br/>(routing + JWT gatekeeper + CORS)"]
         UserSvc["user-service : 8281<br/>(auth, hồ sơ, bạn bè)"]
         TripSvc["trip-service : 8282<br/>(chuyến đi, chi tiêu, công nợ)"]
-        Postgres[("PostgreSQL : 5433<br/>schema: user_service, trip_service")]
+        FinSvc["finance-service : 8283<br/>(chi tiêu cá nhân, đồng bộ offline)"]
+        Postgres[("PostgreSQL : 5433<br/>schema: user_service, trip_service, finance_service")]
         Redis[("Redis riêng : 6380<br/>refresh token, password-reset TTL, cache")]
     end
 
@@ -46,10 +48,12 @@ flowchart TB
 
     Gateway -- "REST nội bộ" --> UserSvc
     Gateway -- "REST nội bộ" --> TripSvc
+    Gateway -- "REST nội bộ" --> FinSvc
     TripSvc -- "REST nội bộ<br/>(validate bạn bè, lấy displayName)" --> UserSvc
 
     UserSvc --> Postgres
     TripSvc --> Postgres
+    FinSvc --> Postgres
     UserSvc --> Redis
     TripSvc --> Redis
     UserSvc -- "sendMessage" --> Telegram
@@ -58,7 +62,8 @@ flowchart TB
 **Điểm quan trọng:**
 - Client **không bao giờ** gọi thẳng `user-service`/`trip-service` — luôn qua `gateway-service`.
 - `trip-service` gọi **thẳng** `user-service` (không qua Gateway) khi cần validate bạn bè hoặc lấy `displayName` — đây là giao tiếp nội bộ service-to-service, có cache Redis 10 phút phía `trip-service` để giảm tải.
-- 1 PostgreSQL instance, 2 schema riêng (`user_service`, `trip_service`) — không service nào query chéo schema, mọi liên kết chéo đi qua REST.
+- 1 PostgreSQL instance, 3 schema riêng (`user_service`, `trip_service`, `finance_service`) — không service nào query chéo schema, mọi liên kết chéo đi qua REST.
+- `finance-service` không dùng Redis và không gọi service nào khác: nó chỉ cần DB của chính mình + public key để verify JWT.
 - Redis dùng chung 1 instance nhưng cho nhiều mục đích khác nhau tùy service: refresh token (revocable, rotation), TTL của `PasswordResetRequest`, cache `displayName`/`avatarUrl` tra cứu từ `user-service`.
 
 ## 3. Kiến trúc triển khai thực tế hiện tại
@@ -311,3 +316,64 @@ Phát hiện qua tự đánh giá bảo mật, đã vá và verify thật qua AP
 **Lỗi phát sinh trong lúc verify (không thuộc 3 lỗ hổng trên, nhưng tìm thấy nhờ verify thật thay vì chỉ tin unit test)**: `ProxyForwardingFilter` (Gateway) dùng `RestClient` với `SimpleClientHttpRequestFactory` (`HttpURLConnection`) — request POST không có body (như `/auth/refresh` kiểu cookie-only) vẫn bị `HttpURLConnection` tự gắn `Content-Type: application/x-www-form-urlencoded`, khiến downstream (`@RequestBody(required = false)`) từ chối thẳng với lỗi 500. Đã đổi sang `JdkClientHttpRequestFactory` (`java.net.http.HttpClient`) — không có hành vi ngầm này. Đây là lỗi hạ tầng proxy chung, ảnh hưởng mọi request không có body đi qua Gateway, không riêng gì `/refresh`.
 
 **Đã vá xong toàn bộ 6 lỗ hổng phát hiện qua đợt tự đánh giá bảo mật.**
+
+## 16. Quản lý chi tiêu cá nhân (`finance-service`, bổ sung 2026-09-07)
+
+Bounded context **thứ hai** của hệ thống, tách bạch hoàn toàn với quản lý chuyến đi: tiền chi tiêu hằng ngày của một người, không liên quan tới việc chia tiền với bạn bè trong chuyến đi. Repo riêng, port **8283**, schema riêng `finance_service` (chung database `travel_manager`).
+
+Vì sao tách service thay vì thêm module vào `trip-service`: hai nghiệp vụ không dùng chung một bảng nào, vòng đời dữ liệu khác nhau (chi tiêu chuyến đi gắn với `trip`, chi tiêu cá nhân độc lập), và quan trọng nhất — `finance-service` phải phục vụ client **offline-first**, kéo theo một mô hình dữ liệu rất khác (UUID do client sinh, xoá mềm, 2 mốc thời gian). Nhét chung sẽ làm `trip-service` gánh những ràng buộc nó không cần.
+
+```mermaid
+flowchart LR
+    subgraph Phone["mobile-app (offline-first)"]
+        UI["Màn hình Chi tiêu"] --> SQL[("SQLite cục bộ<br/>(nguồn sự thật của UI)")]
+        SQL <--> SYNC["financeSyncService"]
+    end
+
+    SYNC -->|"POST /api/v1/finance/sync<br/>(đẩy pending + kéo delta)"| GW["gateway-service :8280"]
+    GW --> FIN["finance-service :8283"]
+    FIN --> PG[("PostgreSQL<br/>schema finance_service")]
+
+    NET["NetInfo: offline → online"] -.->|"tự kích hoạt"| SYNC
+    APP["AppState: quay lại foreground"] -.->|"tự kích hoạt"| SYNC
+```
+
+**Điểm mấu chốt: UI luôn đọc/ghi SQLite, không bao giờ chờ mạng.** Nhờ vậy app hoạt động y hệt dù có mạng hay không, và màn thống kê luôn khớp với màn danh sách (cùng một nguồn dữ liệu, cùng một hàm `summarise` chạy local). Đồng bộ chạy nền và chỉ ảnh hưởng tới thanh trạng thái nhỏ ở đầu màn hình.
+
+### 16.1 Luồng đồng bộ
+
+```mermaid
+sequenceDiagram
+    participant U as Người dùng
+    participant L as SQLite (local)
+    participant S as financeSyncService
+    participant F as finance-service
+
+    U->>L: Thêm khoản chi (kể cả khi offline)
+    Note over L: Lưu ngay với pending_sync = 1<br/>id là UUID do client sinh
+    L-->>U: Hiện ngay trên danh sách
+
+    Note over S: Khi có mạng lại / mở lại app / kéo để làm mới
+    S->>L: Đọc các bản ghi pending + watermark lastSyncedAt
+    S->>F: POST /sync {lastSyncedAt, categories[], transactions[]}
+    F->>F: Merge từng bản ghi (last-write-wins theo client_updated_at)
+    F-->>S: {syncedAt, các thay đổi kể từ lastSyncedAt}
+    S->>L: Ghi kết quả + xoá cờ pending + lưu watermark<br/>(tất cả trong 1 transaction SQLite)
+```
+
+Chi tiết kỹ thuật (2 mốc thời gian, vì sao lấy `syncedAt` trước khi đọc, vì sao chọn last-write-wins) nằm ở `finance-service/README.md` — không lặp lại ở đây.
+
+### 16.2 Những chỗ dễ sai đã xử lý
+
+- **Không quy đổi tiền tệ.** Tổng thu/chi tính riêng cho từng loại tiền, vì service này không có nguồn tỷ giá; cộng 100 USD vào tổng VND sẽ ra một con số sai mà trông rất thuyết phục. (Khác `trip-service`: chuyến đi bắt buộc phải quy về 1 số để tất toán.)
+- **Danh mục gắn với loại giao dịch.** Chặn ngay từ backend việc gán khoản chi vào danh mục thu — nếu lọt sẽ làm sai mọi báo cáo sau này. Form trên mobile cũng tự bỏ chọn danh mục không hợp lệ khi người dùng đổi Thu/Chi.
+- **Xoá danh mục không viết lại lịch sử.** Giao dịch cũ vẫn trỏ tới danh mục đã xoá và vẫn hiện đúng tên trong báo cáo cũ; chỉ danh mục là biến mất khỏi danh sách chọn.
+- **Ghi đè khi đồng bộ có điều kiện.** Khi ghi dữ liệu server về SQLite, bản ghi nào người dùng vừa sửa tiếp (còn cờ `pending_sync`) sẽ không bị đè — thay đổi đó sẽ đi trong lượt đồng bộ kế tiếp.
+
+## 17. Giao diện mobile: bảng màu + Night Mode (bổ sung 2026-09-07)
+
+Trước đây `mobile-app` dùng thẳng theme mặc định của `react-native-paper` (trắng/xám) và rải rác màu hardcode (`#d32f2f`, `#666`, `#999`, `#1a73e8`) trong 14 file. Giờ:
+
+- `src/theme/palette.ts` giữ **toàn bộ** token màu cho cả 2 chế độ sáng/tối (không import React hay Paper nên có thể bê nguyên sang dự án khác), `src/theme/index.ts` gắn nó vào cả `react-native-paper` lẫn `@react-navigation` từ **cùng một nguồn** để header không bao giờ lệch màu với nền bên dưới.
+- `ThemeContext` cho chọn **Hệ thống / Sáng / Tối**, lưu lựa chọn qua `AsyncStorage`; chế độ "Hệ thống" bám theo Night Mode của Android và đổi ngay khi người dùng gạt công tắc.
+- Màu hardcode được thay bằng 3 component dùng chung — `ErrorText`, `MutedText`, `EmptyState` — vừa hết trùng lặp (riêng khối báo lỗi đã bị copy-paste ở 9 màn hình), vừa tự đúng màu ở cả 2 chế độ. Đây cũng là lý do các màu xám cố định phải bỏ: trên nền tối chúng gần như vô hình.

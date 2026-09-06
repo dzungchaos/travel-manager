@@ -54,3 +54,28 @@ Tin nhắn thông báo "quên mật khẩu" giờ kèm 1 nút bấm — admin b�
 Thêm `docs/check-system.bat` + `docs/start-all.bat` (kèm `.ps1` tương ứng và `run-service.ps1`) — double-click là kiểm tra/khởi động lại toàn bộ Redis, 3 service backend, Cloudflare Tunnel, và redeploy frontend Vercel nếu URL tunnel đổi, thay vì phải làm thủ công từng bước mỗi khi khởi động lại máy. Xem `docs/DEPLOYMENT.md` Phần 0.
 
 **Bug phát hiện khi verify thật**: lần đầu viết `start-all.ps1`, cách khởi động mỗi service qua `Start-Process powershell -ArgumentList "-NoExit","-Command",$cmd` (nhồi toàn bộ các biến `.env` — bao gồm 2 khóa RS256 dài ~1600 ký tự — vào 1 chuỗi `-Command` duy nhất) khiến `user-service` không lên được, dù compile/chạy thủ công hoàn toàn bình thường; nghi do `Start-Process` dựng lại command-line sai khi chuỗi quá dài/có nhiều dấu nháy đơn lồng nhau. Sửa bằng cách tách thành `run-service.ps1` — mỗi service tự đọc `.env` của chính nó từ đĩa thay vì nhận giá trị qua tham số dòng lệnh, tránh hoàn toàn vấn đề dựng chuỗi.
+
+## 2026-09-07
+
+### Thêm `finance-service` — quản lý chi tiêu cá nhân (offline-first)
+
+Repo/service thứ 6, port **8283**, schema riêng `finance_service` (chung database), tách bạch hoàn toàn với quản lý chuyến đi. Có: ghi thu/chi, danh mục tự định nghĩa (seed sẵn 10 danh mục cho user mới), lọc theo thời gian/loại/danh mục, thống kê theo tháng (tổng thu/chi/số dư theo từng loại tiền tệ + phân bổ theo danh mục kèm phần trăm), và endpoint `/sync` cho đồng bộ offline. Xem `docs/ARCHITECTURE.md` §16 và `finance-service/README.md`.
+
+**Offline-first trên mobile**: UI đọc/ghi thẳng SQLite trên máy nên dùng được bình thường khi mất mạng; có mạng lại thì tự đồng bộ (nghe sự kiện NetInfo + khi app quay lại foreground + kéo để làm mới). Xung đột xử lý theo last-write-wins dựa trên đồng hồ client, còn watermark delta pull dùng đồng hồ server — tách 2 mốc thời gian này là điểm dễ sai nhất của thiết kế, lý do ghi rõ trong README của service.
+
+**Bug thật phát hiện khi verify** (không lộ lúc compile/unit test): `(:param IS NULL OR cột = :param)` trong JPQL làm PostgreSQL sập với `could not determine data type of parameter` — đã đổi sang JPA Specification; và JSON hỏng trả 500 thay vì 400 — đã thêm handler riêng.
+
+### Mobile: bảng màu mới + Night Mode
+
+Thay theme mặc định trắng/xám bằng bảng màu teal dịu, có đủ 2 chế độ sáng/tối và tuỳ chọn **Hệ thống / Sáng / Tối** trong màn Hồ sơ (lựa chọn được lưu lại). Toàn bộ màu hardcode ở 14 file đã được thay bằng 3 component dùng chung `ErrorText` / `MutedText` / `EmptyState` — riêng khối báo lỗi trước đó bị copy-paste y hệt ở 9 màn hình. Xem `docs/ARCHITECTURE.md` §17.
+
+### Mobile: vá lỗ hổng logout còn sót
+
+`logout` trên mobile trước đây chỉ xoá token dưới máy, **không gọi `/auth/logout`** để revoke phía server — refresh token cũ vẫn sống tới 30 ngày sau khi người dùng đăng xuất (web-app đã vá từ 2026-08-23, mobile bị bỏ quên). Đã gọi đúng endpoint, và xoá luôn dữ liệu chi tiêu cá nhân lưu dưới máy khi đăng xuất để tài khoản sau không thấy dữ liệu của tài khoản trước.
+
+### Rà soát code cũ theo nguyên tắc Clean Code/SOLID
+
+Theo yêu cầu áp dụng Clean Code + SOLID + low coupling/high cohesion + chống memory leak cho cả code cũ:
+- `AuthContext` (cả mobile): context value giờ được `useMemo` (trước đó tạo object mới mỗi lần render, ép mọi consumer render lại vô ích); thêm cờ `isMounted` để không set state sau khi unmount; `setOnAuthFailure(null)` khi unmount để interceptor axios ở tầng module không giữ closure trỏ vào component đã chết.
+- Đảo ngược phụ thuộc `AuthContext` → `finance`: ban đầu cho auth gọi thẳng hàm xoá DB của finance, nhưng như vậy tầng lõi lại phụ thuộc vào một feature (và kéo cả native module của nó vào unit test của auth — làm test đang xanh bị đỏ). Sửa thành `FinanceProvider` tự theo dõi trạng thái đăng nhập.
+- `FinanceContext`: gỡ listener NetInfo/AppState và abort request đang bay khi unmount.
