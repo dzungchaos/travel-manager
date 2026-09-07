@@ -7,6 +7,7 @@ import ForgotPasswordPage from "../pages/auth/ForgotPasswordPage";
 import ProfilePage from "../pages/profile/ProfilePage";
 import ChangePasswordPage from "../pages/profile/ChangePasswordPage";
 import FriendsPage from "../pages/friends/FriendsPage";
+import FinancePage from "../pages/finance/FinancePage";
 import TripListPage from "../pages/trips/TripListPage";
 import CreateTripPage from "../pages/trips/CreateTripPage";
 import TripDetailPage from "../pages/trips/TripDetailPage";
@@ -26,6 +27,7 @@ export default function AppRouter() {
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/profile/password" element={<ChangePasswordPage />} />
             <Route path="/friends" element={<FriendsPage />} />
+            <Route path="/finance" element={<FinancePage />} />
             <Route path="/trips" element={<TripListPage />} />
             <Route path="/trips/new" element={<CreateTripPage />} />
             <Route path="/trips/:tripId" element={<TripDetailPage />} />

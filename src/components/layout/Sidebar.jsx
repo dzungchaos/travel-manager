@@ -1,11 +1,12 @@
 import { Layout, Menu } from "antd";
-import { TeamOutlined, UserOutlined, CompassOutlined } from "@ant-design/icons";
+import { TeamOutlined, UserOutlined, CompassOutlined, WalletOutlined } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
 
 const { Sider } = Layout;
 
 const ITEMS = [
   { key: "/trips", icon: <CompassOutlined />, label: "Chuyến đi" },
+  { key: "/finance", icon: <WalletOutlined />, label: "Chi tiêu cá nhân" },
   { key: "/friends", icon: <TeamOutlined />, label: "Bạn bè" },
   { key: "/profile", icon: <UserOutlined />, label: "Hồ sơ cá nhân" },
 ];
