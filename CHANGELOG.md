@@ -79,3 +79,11 @@ Theo yêu cầu áp dụng Clean Code + SOLID + low coupling/high cohesion + ch�
 - `AuthContext` (cả mobile): context value giờ được `useMemo` (trước đó tạo object mới mỗi lần render, ép mọi consumer render lại vô ích); thêm cờ `isMounted` để không set state sau khi unmount; `setOnAuthFailure(null)` khi unmount để interceptor axios ở tầng module không giữ closure trỏ vào component đã chết.
 - Đảo ngược phụ thuộc `AuthContext` → `finance`: ban đầu cho auth gọi thẳng hàm xoá DB của finance, nhưng như vậy tầng lõi lại phụ thuộc vào một feature (và kéo cả native module của nó vào unit test của auth — làm test đang xanh bị đỏ). Sửa thành `FinanceProvider` tự theo dõi trạng thái đăng nhập.
 - `FinanceContext`: gỡ listener NetInfo/AppState và abort request đang bay khi unmount.
+
+### Quản lý chi tiêu cá nhân trên web
+
+Cùng ngày, làm nốt phần web cho `finance-service` (mobile đã có trước đó): mục "Chi tiêu cá nhân" mới trong Sidebar (`web-app/src/pages/finance/`) — tab Giao dịch (bảng theo tháng, lọc theo loại/danh mục, thêm/sửa/xoá qua modal) và tab Thống kê (biểu đồ thanh tỉ lệ theo danh mục, không dùng thư viện chart mới), cộng Drawer quản lý danh mục. Xem `docs/ARCHITECTURE.md` §16.3.
+
+Khác mobile ở một điểm thiết kế: web gọi thẳng các endpoint CRUD/`GET /summary` thay vì `/sync` (web không cần offline-first), và tab Thống kê để server tính thay vì tính lại bằng JS ở client — tránh bảo trì cùng một logic gộp nhóm/tính phần trăm ở 2 nơi.
+
+Đã verify thật qua trình duyệt cả ở dev lẫn trên production (Vercel, qua đúng chuỗi Cloudflare Tunnel → Gateway → finance-service): đăng nhập, xem đúng tổng thu/chi/số dư, thêm/sửa/xoá giao dịch, lọc theo tháng (lần đầu test được query param `from`/`to` của `GET /transactions`, trước đó chưa có client nào gọi), thêm/sửa/xoá danh mục, thống kê đúng tỉ lệ phần trăm.

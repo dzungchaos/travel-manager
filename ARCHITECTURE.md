@@ -370,6 +370,10 @@ Chi tiết kỹ thuật (2 mốc thời gian, vì sao lấy `syncedAt` trước 
 - **Xoá danh mục không viết lại lịch sử.** Giao dịch cũ vẫn trỏ tới danh mục đã xoá và vẫn hiện đúng tên trong báo cáo cũ; chỉ danh mục là biến mất khỏi danh sách chọn.
 - **Ghi đè khi đồng bộ có điều kiện.** Khi ghi dữ liệu server về SQLite, bản ghi nào người dùng vừa sửa tiếp (còn cờ `pending_sync`) sẽ không bị đè — thay đổi đó sẽ đi trong lượt đồng bộ kế tiếp.
 
+### 16.3 Giao diện web (bổ sung 2026-09-07, cùng ngày)
+
+`web-app` cũng có mục "Chi tiêu cá nhân" (`src/pages/finance/`), nhưng **không** dùng `/sync` — web không cần offline-first như mobile, nên gọi thẳng các endpoint CRUD/`GET /summary` sẵn có (những endpoint này vốn được thiết kế "cho các client khác", đúng như dự tính ban đầu). Tab Thống kê gọi `/summary` của server thay vì tính lại bằng JS ở client như mobile-app (mobile phải tính local vì cần chạy được khi offline) — tránh phải bảo trì cùng 1 logic gộp nhóm/tính phần trăm ở 2 nơi.
+
 ## 17. Giao diện mobile: bảng màu + Night Mode (bổ sung 2026-09-07)
 
 Trước đây `mobile-app` dùng thẳng theme mặc định của `react-native-paper` (trắng/xám) và rải rác màu hardcode (`#d32f2f`, `#666`, `#999`, `#1a73e8`) trong 14 file. Giờ:
