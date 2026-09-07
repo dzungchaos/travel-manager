@@ -97,6 +97,7 @@ npm run test       # chạy test (Vitest + React Testing Library)
 
 ## Trạng thái hiện tại
 
+- [x] **Quản lý chi tiêu cá nhân** (2026-09-07): mục "Chi tiêu cá nhân" mới trong Sidebar (`src/pages/finance/`) — tab Giao dịch (bảng theo tháng, lọc theo loại/danh mục, thêm/sửa/xoá) và tab Thống kê (biểu đồ thanh tỉ lệ theo danh mục), cộng Drawer quản lý danh mục. Gọi thẳng các endpoint CRUD/summary của [finance-service](../finance-service/README.md) — **không** qua `/sync` như mobile-app, vì web không cần offline-first. Tab Thống kê gọi `GET /summary` của server thay vì tính lại ở client, tránh trùng lặp logic gộp nhóm với mobile-app (server đã có sẵn và đã test). Đã verify thật qua trình duyệt trên cả dev lẫn production (Vercel).
 - [x] **Refresh token chuyển sang cookie `httpOnly`** (2026-08-23, vá lỗ hổng) — xem mục "Bảo mật token" ở trên và `docs/ARCHITECTURE.md` §15.
 - [x] Khung project Vite + React 19 + antd v6, routing (`react-router-dom`), `AuthContext` + `axiosClient` với refresh-token interceptor.
 - [x] Đầy đủ trang theo CLAUDE.md: Auth (đăng nhập/đăng ký/quên mật khẩu), Hồ sơ (xem/sửa, đổi mật khẩu), Bạn bè (danh sách, gửi/chấp nhận/từ chối lời mời, hủy kết bạn), Chuyến đi (tìm kiếm/lọc, tạo, chi tiết), và trong trang chi tiết chuyến đi: Thành viên (tìm bạn bè để thêm), Chi tiêu (form đầy đủ chia đều/tùy chỉnh + gợi ý category + gắn địa điểm, lọc theo category/thời gian), Địa điểm (thêm + lọc theo thời gian), Công nợ (bảng ai nợ ai, có đơn vị tiền tệ).
