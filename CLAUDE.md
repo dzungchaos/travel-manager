@@ -116,6 +116,7 @@ Vì polyrepo, các service giao tiếp với nhau **hoàn toàn qua HTTP (REST)*
   - **Thời gian chi tiêu (`spent_at`):** chọn được; bỏ trống → mặc định thời điểm hiện tại lúc tạo.
   - **Địa điểm liên kết (tùy chọn):** gắn địa điểm có sẵn hoặc tạo mới ngay lúc nhập chi tiêu.
 - Tính công nợ giữa thành viên (ai nợ ai), **tối giản số giao dịch cần thanh toán** (thuật toán debt simplification/netting), quy đổi tỷ giá khi tổng hợp về 1 đơn vị tiền tệ chung để hiển thị.
+- **Xác nhận đã trả nợ** (bổ sung 2026-09-08): chỉ **người được nợ** mới xác nhận được (theo từng khoản hoặc toàn bộ cùng lúc) — xem chi tiết thiết kế ở `trip-service/CLAUDE.md` §7.3.
 - **Lọc chi tiêu** theo: loại khoản chi (category), khoảng thời gian chi (`spent_at`).
 
 ### 6.5 Địa điểm (Trip Service)
@@ -209,6 +210,14 @@ TripNote
 - content
 - created_by (tham chiếu logic tới User.id bên user_service)
 - created_at
+
+SettlementPayment   -- bổ sung 2026-09-08, xem trip-service/CLAUDE.md §7.3
+- id (PK)
+- trip_id (FK -> Trip, ON DELETE CASCADE)
+- from_user_id (tham chiếu logic tới user_service — người đã trả)
+- to_user_id (tham chiếu logic tới user_service — người xác nhận đã nhận)
+- amount
+- confirmed_at
 ```
 
 ## 8. Việc KHÔNG cần làm ở giai đoạn này

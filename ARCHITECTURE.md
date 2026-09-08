@@ -233,6 +233,10 @@ flowchart TD
     Names --> End(["200 SettlementResponse<br/>{currency, transactions[]}<br/>— số giao dịch tối giản nhất<br/>để tất toán công nợ nhóm"])
 ```
 
+**Xác nhận đã trả (bổ sung 2026-09-08)**: `POST /trips/{tripId}/settlement/payments` (body `{fromUserId?}`) ghi 1 dòng vào bảng `settlement_payment`, với `toUserId` luôn lấy từ JWT của người gọi (không nhận từ client — đây chính là cơ chế "chỉ chủ nợ mới xác nhận được", không cần tầng phân quyền riêng). Bỏ trống `fromUserId` → xác nhận toàn bộ khoản đang nợ người gọi trong chuyến đi.
+
+Điểm thiết kế quan trọng: bước "Netting" ở trên sinh ra cặp (from, to) **không ổn định** — đổi chi tiêu có thể đổi cách ghép cặp dù tổng nợ từng người không đổi, nên không thể gắn "đã trả" lên 1 dòng giao dịch đã tính. Payment đã xác nhận được cộng/trừ vào **bước "Tính net balance"** (net theo từng người, không theo cặp cụ thể) — tức là chạy lại đúng luồng trên nhưng balance ban đầu đã trừ phần đã trả, trước khi vào bước Netting. Nhờ vậy nợ mới phát sinh sau khi đã trả hết nợ cũ vẫn hiện đúng phần chênh lệch, không bị "che" bởi khoản đã xác nhận trước đó.
+
 ## 9. Luồng xuất Excel chi tiêu
 
 ```mermaid
@@ -381,3 +385,19 @@ Trước đây `mobile-app` dùng thẳng theme mặc định của `react-nativ
 - `src/theme/palette.ts` giữ **toàn bộ** token màu cho cả 2 chế độ sáng/tối (không import React hay Paper nên có thể bê nguyên sang dự án khác), `src/theme/index.ts` gắn nó vào cả `react-native-paper` lẫn `@react-navigation` từ **cùng một nguồn** để header không bao giờ lệch màu với nền bên dưới.
 - `ThemeContext` cho chọn **Hệ thống / Sáng / Tối**, lưu lựa chọn qua `AsyncStorage`; chế độ "Hệ thống" bám theo Night Mode của Android và đổi ngay khi người dùng gạt công tắc.
 - Màu hardcode được thay bằng 3 component dùng chung — `ErrorText`, `MutedText`, `EmptyState` — vừa hết trùng lặp (riêng khối báo lỗi đã bị copy-paste ở 9 màn hình), vừa tự đúng màu ở cả 2 chế độ. Đây cũng là lý do các màu xám cố định phải bỏ: trên nền tối chúng gần như vô hình.
+
+## 18. Build APK cài trực tiếp + cập nhật OTA (mobile, bổ sung 2026-09-08)
+
+`mobile-app` giờ build được file `.apk` cài trực tiếp lên máy Android thật (không cần Mac, không cần Android SDK cài local — build chạy trên cloud của EAS) qua `eas build --profile production`, và các thay đổi thuần JS/asset sau đó đẩy bằng `eas update` mà **không cần cài lại APK** — app tự kiểm tra bản mới mỗi lần mở (`expo-updates`, `runtimeVersion` gắn theo `version` trong `app.json`).
+
+**2 bug thật phát hiện khi build APK thật** (dev client trước đó không lộ ra):
+- **`android/` cũ sinh từ `expo run:android` trước đây** (dù đã gitignore) vẫn bị đưa vào build EAS, khiến mọi sửa `app.json` — kể cả cấu hình `expo-updates` — bị bỏ qua hoàn toàn. Xoá thư mục này để EAS luôn tự sinh native project mới từ `app.json` mỗi lần build.
+- **`android.usesCleartextTraffic` ở gốc `app.json` không có tác dụng** — Android chặn HTTP thường (không TLS) mặc định ở bản release, khác dev client (cho phép ngầm). Phải cấu hình đúng qua plugin `expo-build-properties`. Xác minh bằng `aapt dump xmltree` trên APK tải về trước khi báo cài, tránh vòng lặp cài-thử-sai nhiều lần.
+
+**Kết nối backend qua Tailscale**: điện thoại test + PC chạy backend cùng cài Tailscale, dùng IP Tailscale (`100.x.x.x`) thay LAN IP — vừa né được Windows Firewall (adapter LAN của PC bị xếp loại **Public**, chặn hầu hết inbound), vừa có IP cố định không đổi theo mạng Wi-Fi như LAN IP.
+
+## 19. Web: Night Mode + màu chủ đạo xanh cốm (bổ sung 2026-09-08)
+
+`web-app` trước đó chưa có dark mode. `src/context/ThemeContext.jsx` giữ trạng thái sáng/tối (mặc định theo `prefers-color-scheme`, lưu lựa chọn ở `localStorage`), `App.jsx` map sang `theme.darkAlgorithm`/`defaultAlgorithm` của antd qua `ConfigProvider`; `<html data-theme="...">` được set song song để phần ngoài antd (nền `<body>` ở `global.css`) đổi theo cùng 1 nguồn, tránh 2 cơ chế theme lệch nhau.
+
+Màu chủ đạo đổi sang **xanh cốm** — `#6E9B4E` (light) / `#9ACB74` (dark) — cùng seed màu với `mobile-app/src/theme/palette.ts` để 2 nền tảng đồng nhất thương hiệu. Nhân dịp này rà lại toàn bộ web theo đúng nguyên tắc chống hardcode màu đã áp cho mobile từ 2026-09-07 (lúc đó chưa áp cho web) — sửa 6 chỗ hardcode hex (`Header.jsx`, `FinancePage.jsx`, `CategoryBreakdownChart.jsx`, `ExpenseList.jsx`, `PlaceList.jsx`, `TripMemberPicker.jsx`), thay bằng `theme.useToken()` hoặc `Typography.Text type="secondary"`.

@@ -87,3 +87,29 @@ Cùng ngày, làm nốt phần web cho `finance-service` (mobile đã có trư�
 Khác mobile ở một điểm thiết kế: web gọi thẳng các endpoint CRUD/`GET /summary` thay vì `/sync` (web không cần offline-first), và tab Thống kê để server tính thay vì tính lại bằng JS ở client — tránh bảo trì cùng một logic gộp nhóm/tính phần trăm ở 2 nơi.
 
 Đã verify thật qua trình duyệt cả ở dev lẫn trên production (Vercel, qua đúng chuỗi Cloudflare Tunnel → Gateway → finance-service): đăng nhập, xem đúng tổng thu/chi/số dư, thêm/sửa/xoá giao dịch, lọc theo tháng (lần đầu test được query param `from`/`to` của `GET /transactions`, trước đó chưa có client nào gọi), thêm/sửa/xoá danh mục, thống kê đúng tỉ lệ phần trăm.
+
+## 2026-09-08
+
+### Mobile: build APK cài trực tiếp + cập nhật OTA qua EAS
+
+Trước bản này, mobile-app chỉ chạy được qua Expo dev client (Metro). Thêm `eas.json` + cấu hình `expo-updates`/`runtimeVersion`/`updates.url` trong `app.json`, build APK qua `eas build` (cloud, không cần máy Mac lẫn Android SDK local), để từ giờ thay đổi thuần JS/asset chỉ cần `eas update` — không cần build/cài lại APK.
+
+**2 bug thật phát hiện khi verify build APK** (không lộ khi chạy qua dev client):
+1. Thư mục `android/` sinh ra từ lần chạy `expo run:android` cũ (dù đã gitignore, không nằm trong git) vẫn được đưa vào build EAS, khiến mọi thay đổi trong `app.json` (kể cả cấu hình `expo-updates`) bị bỏ qua hoàn toàn — build ra APK vẫn dùng đúng manifest cũ. Sửa bằng cách xoá hẳn thư mục này, để EAS luôn tự sinh native project mới từ `app.json` mỗi lần build (đúng thiết kế managed workflow ban đầu).
+2. Đặt sai chỗ cấu hình cho phép gọi HTTP thường (không TLS) — khoá `android.usesCleartextTraffic` ở gốc `app.json` **không có tác dụng thật** (đã tưởng nhầm là field hợp lệ); Android mặc định chặn cleartext traffic ở bản release (khác dev client, vốn cho phép ngầm), khiến app cài xong không gọi được API dù đã đúng IP/mạng. Sửa đúng cách: qua plugin `expo-build-properties` (`android.usesCleartextTraffic` trong config của plugin đó). Đã verify bằng cách tải APK về, dùng `aapt dump xmltree` kiểm tra trực tiếp `AndroidManifest.xml` trước khi báo người dùng cài, tránh mất công cài đi cài lại nếu vẫn sai.
+
+### Mobile: kết nối backend qua Tailscale thay vì IP LAN
+
+Điện thoại test và PC chạy backend cùng cài Tailscale — đổi `EXPO_PUBLIC_GATEWAY_BASE_URL` sang IP Tailscale (`100.x.x.x`) thay vì IP LAN (`192.168.x.x`). Lợi ích ngoài việc tránh vướng Windows Firewall (adapter LAN của PC đang bị xếp loại **Public**, khiến Windows chặn hầu hết inbound dù có rule allow riêng cho Java): IP Tailscale cố định theo thiết bị, không đổi mỗi lần đổi Wi-Fi/khởi động lại router như IP LAN — đỡ phải sửa cấu hình lại mỗi lần gặp sự cố kết nối.
+
+### Xác nhận "đã trả nợ" (Settlement Payment)
+
+`trip-service` thêm khả năng đánh dấu công nợ đã thanh toán — theo từng khoản hoặc toàn bộ cùng lúc, **chỉ người được nợ mới xác nhận được** (lấy `toUserId` từ JWT, không nhận từ client). Vấn đề thiết kế chính: thuật toán netting sinh cặp (from,to) không ổn định giữa các lần tính (đổi chi tiêu có thể đổi cách ghép cặp dù tổng nợ mỗi người không đổi), nên khoản đã xác nhận được net vào **số dư tổng của từng người** trước khi chạy netting, không net theo cặp cụ thể — ổn định trước mọi thay đổi cách ghép cặp, và nợ mới phát sinh sau khi đã trả hết nợ cũ vẫn hiện đúng, không lẫn với khoản đã trả (bảng mới `settlement_payment`, xem `trip-service/CLAUDE.md` §7.3). Verify thật qua API (kịch bản trả một phần rồi phát sinh nợ mới) lẫn qua UI web (2 tài khoản test, xác nhận nút "Đã nhận" chỉ hiện đúng phía chủ nợ và cập nhật ngay không cần tải lại trang).
+
+**UI**: `web-app` (`SettlementSummary.jsx`) và `mobile-app` (`SettlementScreen.tsx`) đều thêm nút xác nhận theo từng dòng + nút xác nhận tất cả khi có ≥2 khoản.
+
+### Web: Night Mode + màu chủ đạo "xanh cốm"
+
+`web-app` trước đó chưa có dark mode (chỉ mobile có từ 2026-09-07). Thêm `ThemeContext.jsx` (giữ trạng thái sáng/tối, mặc định theo `prefers-color-scheme`, lưu lựa chọn ở `localStorage`), nút bật/tắt ở Header, map sang `theme.darkAlgorithm`/`defaultAlgorithm` của antd. Đổi màu chủ đạo toàn app (cả web lẫn mobile) sang xanh cốm — `#6E9B4E` (light) / `#9ACB74` (dark) trên web, cùng seed màu với `mobile-app/src/theme/palette.ts`.
+
+Rà lại theo yêu cầu chống hardcode màu đã chốt trước đó (2026-09-07, lúc đầu chỉ áp cho mobile): phát hiện và sửa 6 chỗ hardcode hex trên web (`Header.jsx` nền trắng cứng, `FinancePage.jsx`/`CategoryBreakdownChart.jsx` màu xanh lá/đỏ cứng, `ExpenseList.jsx`/`PlaceList.jsx`/`TripMemberPicker.jsx` màu xám `#999` cứng) — cùng dạng lỗi đã gặp ở mobile, giờ áp dụng luôn cho web. Xem `web-app/CLAUDE.md` §7.
