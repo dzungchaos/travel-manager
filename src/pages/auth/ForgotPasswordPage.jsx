@@ -5,6 +5,13 @@ import * as authApi from "../../api/authApi";
 import { extractErrorMessage } from "../../utils/errorMessage";
 import Logo from "../../components/common/Logo";
 
+/**
+ * "Quên mật khẩu" screen — public route `/forgot-password`. Deliberately just a phone-number
+ * form + a confirmation screen — there is no OTP/reset-link step in this app; submitting notifies
+ * the admin via Telegram, who resets the password out-of-band and relays it to the user manually
+ * (docs/ARCHITECTURE.md §5). The UI never learns whether the phone number exists, matching the
+ * backend's 202-regardless-of-existence response.
+ */
 export default function ForgotPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);

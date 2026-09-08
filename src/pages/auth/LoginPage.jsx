@@ -5,6 +5,12 @@ import { useAuth } from "../../hooks/useAuth";
 import { extractErrorMessage } from "../../utils/errorMessage";
 import Logo from "../../components/common/Logo";
 
+/**
+ * Login screen — public route `/login`. Phone number + password only (no OTP, per
+ * docs/CLAUDE.md §5). On success, redirects to the location the user was originally trying to
+ * reach (`location.state.from`, set by `ProtectedRoute`) or `/trips` by default.
+ * @see {@link AuthContext#login} for what the submit calls.
+ */
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();

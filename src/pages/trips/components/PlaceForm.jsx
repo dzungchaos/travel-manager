@@ -3,6 +3,14 @@ import { Button, Form, Input, message } from "antd";
 import * as placeApi from "../../../api/placeApi";
 import { extractErrorMessage } from "../../../utils/errorMessage";
 
+/**
+ * Manual place-creation form — the top of the "Địa điểm" tab in `TripDetailPage` (as opposed to
+ * creating a place inline from `ExpenseForm`). Name + required Google Maps URL + optional note.
+ * @param {object} props
+ * @param {string|number} props.tripId
+ * @param {() => void} [props.onCreated] - called after a successful submit (form is reset
+ *   first), so the parent can re-fetch the place list (`TripDetailPage.loadPlaces`).
+ */
 export default function PlaceForm({ tripId, onCreated }) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);

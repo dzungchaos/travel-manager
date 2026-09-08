@@ -8,6 +8,14 @@ import Logo from "../common/Logo";
 
 const { Header: AntHeader } = Layout;
 
+/**
+ * App header — rendered by `AppLayout` above `Sidebar`+content on every authenticated screen.
+ * Shows the `Logo` + app name, a Night Mode toggle (sun/moon icon, calls `useThemeMode`'s
+ * `toggleMode`), and a user dropdown (avatar + display name) with links to "Hồ sơ cá nhân" and
+ * "Đăng xuất" (calls `useAuth`'s `logout()` then navigates to `/login`).
+ *
+ * No props. Reads `user` from `AuthContext` and `isDark` from `ThemeContext`.
+ */
 export default function Header() {
   const { user, logout } = useAuth();
   const { isDark, toggleMode } = useThemeMode();

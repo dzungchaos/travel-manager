@@ -5,10 +5,19 @@ import { useAuth } from "../../hooks/useAuth";
 import * as userApi from "../../api/userApi";
 import { extractErrorMessage } from "../../utils/errorMessage";
 
+/**
+ * Own-profile screen — route `/profile`. Shows the read-only phone number, an editable
+ * display-name/avatar-URL form, and a link to `ChangePasswordPage`. On save, calls
+ * `userApi.updateMyProfile` then `AuthContext.refreshProfile()` so `Header`'s avatar/name
+ * re-render immediately with the new values.
+ */
 export default function ProfilePage() {
   const { user, refreshProfile } = useAuth();
   const [form] = Form.useForm();
 
+  // Syncs the form's fields whenever the AuthContext user changes (e.g. after refreshProfile()
+  // below resolves) — no fetch of its own, this component reads the profile AuthContext already
+  // has rather than re-fetching it.
   useEffect(() => {
     if (user) {
       form.setFieldsValue({ displayName: user.displayName, avatarUrl: user.avatarUrl });

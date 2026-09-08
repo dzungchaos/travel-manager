@@ -5,6 +5,18 @@ const KIND_OPTIONS = [
   { value: "INCOME", label: "Thu" },
 ];
 
+/**
+ * Filter bar for `FinancePage`'s "Giao dịch" tab — kind (Thu/Chi/all) + category, category
+ * options narrowed to the selected kind. Controlled component: state lives in `FinancePage`,
+ * fed through to `useFinanceTransactions`.
+ * @param {object} props
+ * @param {"INCOME"|"EXPENSE"|undefined} props.kind
+ * @param {(value: string|undefined) => void} props.onKindChange - also clears the category
+ *   filter (a category selected under one kind is meaningless once kind changes).
+ * @param {string|number|undefined} props.categoryId
+ * @param {(value: string|number|undefined) => void} props.onCategoryChange
+ * @param {Array<{id, name, kind}>} props.categories - full list; filtered here to `kind`.
+ */
 export default function TransactionFilterBar({ kind, onKindChange, categoryId, onCategoryChange, categories }) {
   const categoryOptions = categories
     .filter((c) => !kind || c.kind === kind)

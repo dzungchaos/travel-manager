@@ -6,6 +6,22 @@ import { confirmSettlementPayment } from "../../../api/tripApi";
 import { useAuth } from "../../../hooks/useAuth";
 import { extractErrorMessage } from "../../../utils/errorMessage";
 
+/**
+ * "Công nợ" tab content in `TripDetailPage` — lists the debt-simplified transactions (who owes
+ * whom, in the trip's settlement currency) and lets the current user, when they're the creditor
+ * (`tx.toUserId === user.id`), confirm a payment as received (feature added 2026-09-08). Shows a
+ * "Xác nhận đã nhận tất cả" shortcut when more than one debt is owed to the current user.
+ *
+ * Side effect: on confirm, calls `tripApi.confirmSettlementPayment` and passes the recomputed
+ * settlement up via `onUpdated` — the parent owns the settlement state, this component only
+ * renders it and triggers the mutation.
+ * @param {object} props
+ * @param {string|number} props.tripId
+ * @param {{currency: string, transactions: Array<{fromUserId, fromDisplayName, toUserId,
+ *   toDisplayName, amount}>}|null} props.settlement
+ * @param {(settlement: object) => void} props.onUpdated - called with the server's recomputed
+ *   settlement after a successful confirm.
+ */
 export default function SettlementSummary({ tripId, settlement, onUpdated }) {
   const { user } = useAuth();
   const [confirmingKey, setConfirmingKey] = useState(null);

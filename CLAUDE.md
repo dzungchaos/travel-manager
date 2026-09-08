@@ -1,6 +1,6 @@
 # CLAUDE.md — web-app
 
-> Đọc kèm `CLAUDE.md` tổng (repo `travel-manager/docs`) để nắm bối cảnh toàn hệ thống. File này chỉ tập trung chi tiết kỹ thuật riêng của repo Web/Wap frontend.
+> Đọc kèm `CLAUDE.md` tổng (repo `travel-manager/docs`) để nắm bối cảnh toàn hệ thống. File này chỉ tập trung chi tiết kỹ thuật riêng của repo Web/Wap frontend. Xem [ARCHITECTURE.md](./ARCHITECTURE.md) (repo này) cho sơ đồ Mermaid chi tiết từng luồng nghiệp vụ ở phía client (màn hình → hành động → gọi API → cập nhật state → re-render).
 
 ## 1. Vai trò của repo này
 

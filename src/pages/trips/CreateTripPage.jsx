@@ -9,6 +9,11 @@ const { RangePicker } = DatePicker;
 
 const CURRENCIES = ["VND", "USD", "EUR", "THB", "JPY", "KRW", "SGD"];
 
+/**
+ * Trip creation screen — route `/trips/new`, linked from `TripListPage`'s "Tạo chuyến đi"
+ * button. Name + date range + default currency; the current user is added as the first member
+ * server-side automatically. On success, navigates straight to the new trip's `TripDetailPage`.
+ */
 export default function CreateTripPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);

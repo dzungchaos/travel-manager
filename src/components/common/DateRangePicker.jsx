@@ -4,9 +4,20 @@ import dayjs from "dayjs";
 const { RangePicker } = DatePicker;
 
 /**
- * value: [fromDate, toDate] as ISO strings (date-only "YYYY-MM-DD" or full date-time
- * depending on `showTime`), or undefined.
- * onChange: called with the same shape, or [undefined, undefined] when cleared.
+ * Date-range filter/input used across the app wherever a "from/to" range is picked: trip search
+ * (`TripListPage`), expense/place filters (`ExpenseFilterBar`, `PlaceFilterBar`), and the expense
+ * "spent at" (via a plain `DatePicker` elsewhere, not this component). Wraps antd's `RangePicker`,
+ * translating between its `dayjs` value pair and the plain ISO-string pair the rest of the app's
+ * state/API calls use, so callers never touch `dayjs` directly.
+ * @param {object} props
+ * @param {[string|undefined, string|undefined]|undefined} props.value - `[fromDate, toDate]` as
+ *   ISO strings (date-only `"YYYY-MM-DD"` when `showTime` is false, full date-time otherwise), or
+ *   `undefined`/an all-`undefined` pair for "no range selected".
+ * @param {(value: [string|undefined, string|undefined]) => void} props.onChange - called with the
+ *   same shape, or `[undefined, undefined]` when the user clears the picker.
+ * @param {boolean} [props.showTime=false] - when true, includes a time picker and emits full
+ *   ISO date-times instead of date-only strings.
+ * @param {object} [props.style] - merged over the default `{ width: "100%" }`.
  */
 export default function DateRangePicker({ value, onChange, showTime = false, style }) {
   const dayjsValue = value?.[0] || value?.[1]

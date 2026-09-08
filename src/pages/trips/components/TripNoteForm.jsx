@@ -3,6 +3,14 @@ import { Button, Form, Input, message } from "antd";
 import * as tripApi from "../../../api/tripApi";
 import { extractErrorMessage } from "../../../utils/errorMessage";
 
+/**
+ * Trip-note creation form — the top of the "Ghi chú" tab in `TripDetailPage`. Free text (max
+ * 2000 chars server-side), no structure — any trip member can add one (docs/CLAUDE.md §6.6).
+ * @param {object} props
+ * @param {string|number} props.tripId
+ * @param {() => void} [props.onCreated] - called after a successful submit (form is reset
+ *   first), so the parent can re-fetch the notes list (`TripDetailPage.loadNotes`).
+ */
 export default function TripNoteForm({ tripId, onCreated }) {
   const [form] = Form.useForm();
   const [submitting, setSubmitting] = useState(false);

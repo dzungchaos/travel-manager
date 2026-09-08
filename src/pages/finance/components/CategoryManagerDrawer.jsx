@@ -3,12 +3,27 @@ import { Button, Drawer, Empty, Form, Input, List, Popconfirm, Radio, Space, Typ
 import * as financeApi from "../../../api/financeApi";
 import { extractErrorMessage } from "../../../utils/errorMessage";
 
+/**
+ * Personal-finance category CRUD drawer, opened from `FinancePage`'s "Quản lý danh mục" button.
+ * Lets the user switch between viewing Chi/Thu categories, edit a category's name inline, or
+ * add a new one under the currently-selected kind (kind and icon aren't user-editable from this
+ * UI — kept as-is on edit, `null` on create).
+ * @param {object} props
+ * @param {boolean} props.open
+ * @param {Array<{id, name, kind: "INCOME"|"EXPENSE", icon: string|null}>} props.categories - full list.
+ * @param {() => void} props.onClose
+ * @param {() => void} props.onChanged - called after every successful create/update/delete, so
+ *   the parent can re-fetch categories (`FinancePage`'s `reloadCategories`) and dependent data
+ *   (transactions/summary, since a renamed/deleted category affects both).
+ */
 export default function CategoryManagerDrawer({ open, categories, onClose, onChanged }) {
   const [form] = Form.useForm();
   const [editing, setEditing] = useState(null);
   const [kindFilter, setKindFilter] = useState("EXPENSE");
   const [saving, setSaving] = useState(false);
 
+  // Resets the edit/create form whenever the drawer opens, so it never shows a stale edit
+  // target from the previous time it was opened. No fetch here — `categories` comes from the parent.
   useEffect(() => {
     if (open) {
       setEditing(null);

@@ -9,14 +9,28 @@
 // exposure that was previously an accepted, documented trade-off.
 let accessToken = null;
 
+/**
+ * Reads the in-memory access token. Called by `axiosClient`'s request interceptor on every
+ * outgoing request to build the `Authorization` header.
+ * @returns {string|null} `null` before login/bootstrap, or after `clearTokens()`.
+ */
 export function getAccessToken() {
   return accessToken;
 }
 
+/**
+ * Stores the access token in memory. Called by `AuthContext` after login/register, and by
+ * `refreshTokens()` (axiosClient.js) after every successful token refresh.
+ * @param {string} token
+ */
 export function setAccessToken(token) {
   accessToken = token;
 }
 
+/**
+ * Clears the in-memory access token. Called on logout and whenever a refresh attempt fails
+ * (`axiosClient`'s `onAuthFailure` path, and `AuthContext`'s bootstrap catch block).
+ */
 export function clearTokens() {
   accessToken = null;
 }

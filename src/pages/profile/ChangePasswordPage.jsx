@@ -4,6 +4,11 @@ import { useNavigate } from "react-router-dom";
 import * as userApi from "../../api/userApi";
 import { extractErrorMessage } from "../../utils/errorMessage";
 
+/**
+ * "Đổi mật khẩu" screen — route `/profile/password`, linked from `ProfilePage`. Requires the
+ * old password (this is the logged-in change-password flow, distinct from the OTP-less
+ * admin-mediated `ForgotPasswordPage`). On success, navigates back to `/profile`.
+ */
 export default function ChangePasswordPage() {
   const navigate = useNavigate();
   const [submitting, setSubmitting] = useState(false);

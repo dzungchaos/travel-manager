@@ -2,7 +2,9 @@
 
 Frontend web/wap của hệ thống travel-manager — React + Vite, responsive dùng chung 1 codebase cho desktop và mobile browser. Gọi API **duy nhất qua Gateway**, không gọi thẳng `user-service`/`trip-service`.
 
-Xem thêm bối cảnh kỹ thuật đầy đủ tại [CLAUDE.md](./CLAUDE.md) và bối cảnh toàn hệ thống tại `docs/CLAUDE.md`.
+Xem thêm bối cảnh kỹ thuật đầy đủ tại [CLAUDE.md](./CLAUDE.md), sơ đồ luồng nghiệp vụ chính
+(màn hình → hành động → API → state → re-render) tại [ARCHITECTURE.md](./ARCHITECTURE.md), và
+bối cảnh toàn hệ thống tại `docs/CLAUDE.md`/`docs/ARCHITECTURE.md`.
 
 ## Quyết định kỹ thuật
 

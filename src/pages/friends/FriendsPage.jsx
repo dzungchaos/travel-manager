@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Avatar, Button, Card, Empty, Input, List, Modal, Tabs, Typography, message } from "antd";
 import { PlusOutlined, UserOutlined } from "@ant-design/icons";
 import * as friendApi from "../../api/friendApi";
@@ -6,6 +6,19 @@ import * as userApi from "../../api/userApi";
 import { extractErrorMessage } from "../../utils/errorMessage";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 
+/**
+ * The "Bạn bè" screen — route `/friends`. Two tabs: accepted friends (with "Hủy kết bạn") and
+ * pending incoming requests (with "Chấp nhận"/"Từ chối"). A modal, opened via "Gửi lời mời",
+ * implements the search-then-confirm friend-request flow: type a phone number, look it up
+ * (`userApi.searchByPhone`), confirm the displayed name, then send the request.
+ *
+ * Side effects: loads friends + pending requests in parallel on mount, and again after every
+ * mutation (accept/reject/unfriend/send).
+ *
+ * Cleanup: `isMountedRef` guards `loadAll`'s state updates so a response arriving after this
+ * page unmounts (e.g. the user navigates away while the initial load is in flight) never calls
+ * `setFriends`/`setPendingRequests`/`setLoading` — see feedback_coding_principles.md.
+ */
 export default function FriendsPage() {
   const [friends, setFriends] = useState([]);
   const [pendingRequests, setPendingRequests] = useState([]);
@@ -18,6 +31,14 @@ export default function FriendsPage() {
   const [searchError, setSearchError] = useState(null);
   const [sending, setSending] = useState(false);
 
+  const isMountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      isMountedRef.current = false;
+    },
+    []
+  );
+
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
@@ -25,12 +46,16 @@ export default function FriendsPage() {
         friendApi.listFriends(),
         friendApi.listPendingRequests(),
       ]);
-      setFriends(friendList);
-      setPendingRequests(requestList);
+      if (isMountedRef.current) {
+        setFriends(friendList);
+        setPendingRequests(requestList);
+      }
     } catch (error) {
-      message.error(extractErrorMessage(error, "Không thể tải danh sách bạn bè"));
+      if (isMountedRef.current) {
+        message.error(extractErrorMessage(error, "Không thể tải danh sách bạn bè"));
+      }
     } finally {
-      setLoading(false);
+      if (isMountedRef.current) setLoading(false);
     }
   }, []);
 

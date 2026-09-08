@@ -3,9 +3,18 @@ import { clearTokens, getAccessToken, setAccessToken } from "./tokenStore";
 
 const baseURL = import.meta.env.VITE_GATEWAY_BASE_URL;
 
-// withCredentials so the browser sends/accepts the httpOnly refresh-token cookie set by
-// user-service (2026-08-23 security fix) — required on every request, not just /auth/refresh,
-// since the cookie also needs to round-trip on login/register/logout to be set/cleared.
+/**
+ * The single axios instance every `api/*.js` module calls through — nothing in this app should
+ * call `axios`/`fetch` directly (see web-app/CLAUDE.md §6). Two things happen automatically on
+ * every request/response:
+ * 1. Request interceptor: attaches `Authorization: Bearer <accessToken>` from `tokenStore`.
+ * 2. Response interceptor (below): on a 401 (and not already an `/auth/*` route or a retry),
+ *    transparently refreshes the access token once and retries the original request.
+ *
+ * `withCredentials: true` so the browser sends/accepts the httpOnly refresh-token cookie set by
+ * user-service (2026-08-23 security fix) — required on every request, not just `/auth/refresh`,
+ * since the cookie also needs to round-trip on login/register/logout to be set/cleared.
+ */
 const axiosClient = axios.create({ baseURL, withCredentials: true });
 
 axiosClient.interceptors.request.use((config) => {
@@ -21,6 +30,13 @@ axiosClient.interceptors.request.use((config) => {
 // call React hooks directly, hence this small callback indirection.
 let onAuthFailure = null;
 
+/**
+ * Registers the callback the 401-refresh-failure path (below) invokes to clear app-level auth
+ * state. `AuthProvider` is the only caller — it registers its handler on mount and passes
+ * `null` on unmount to avoid this module-level singleton retaining a stale closure over an
+ * unmounted component's `setUser`.
+ * @param {(() => void)|null} handler
+ */
 export function setOnAuthFailure(handler) {
   onAuthFailure = handler;
 }
@@ -33,6 +49,13 @@ export function setOnAuthFailure(handler) {
 // requests 401-ing at once) never fire more than one real refresh call.
 let refreshPromise = null;
 
+/**
+ * Refreshes the access token, deduped so at most one real `/auth/refresh` call is in flight at
+ * a time — call this (never `authApi.refresh()` directly) from anywhere that needs a fresh
+ * token. Current callers: the 401 response interceptor below, and `AuthContext`'s
+ * silent-refresh-on-app-load bootstrap. See the block comment above for why dedup matters.
+ * @returns {Promise<{accessToken: string}>}
+ */
 export function refreshTokens() {
   if (!refreshPromise) {
     // No refreshToken in the body (2026-08-23): the backend reads it from the httpOnly cookie,

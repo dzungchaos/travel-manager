@@ -5,6 +5,18 @@ import * as friendApi from "../../../api/friendApi";
 import * as tripApi from "../../../api/tripApi";
 import { extractErrorMessage } from "../../../utils/errorMessage";
 
+/**
+ * "Thành viên" tab content in `TripDetailPage` — searches the current user's *friends* by name
+ * (not an arbitrary phone/name lookup — trip members must already be friends, docs/CLAUDE.md
+ * §6.3) and adds the chosen one as a trip member. Already-added friends show "Đã là thành viên"
+ * instead of an "Thêm" button.
+ * @param {object} props
+ * @param {string|number} props.tripId
+ * @param {Array<{userId: string|number}>} props.members - current trip members, used to grey out
+ *   already-added search results.
+ * @param {() => void} [props.onMemberAdded] - called after a successful add, so the parent can
+ *   re-fetch the member list (`TripDetailPage`'s `loadMembers`).
+ */
 export default function TripMemberPicker({ tripId, members, onMemberAdded }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [results, setResults] = useState(null);

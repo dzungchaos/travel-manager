@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, Card, Tabs, Tag, Typography, message } from "antd";
 import { DownloadOutlined } from "@ant-design/icons";
 import { useParams } from "react-router-dom";
@@ -19,6 +19,24 @@ import PlaceFilterBar from "./components/PlaceFilterBar";
 import TripNoteForm from "./components/TripNoteForm";
 import TripNoteList from "./components/TripNoteList";
 
+/**
+ * The trip detail screen — route `/trips/:tripId`. Renders the trip header (name, dates,
+ * default currency) and a `Tabs` with one tab per sub-flow: Thành viên (`TripMemberPicker`),
+ * Chi tiêu (`ExpenseForm` + `ExpenseFilterBar` + `ExpenseList` + Excel export), Địa điểm
+ * (`PlaceForm` + `PlaceFilterBar` + `PlaceList`), Ghi chú (`TripNoteForm` + `TripNoteList`), and
+ * Công nợ (`SettlementSummary`).
+ *
+ * Side effects: fetches trip + members + places + settlement + notes in parallel on mount (and
+ * whenever `tripId` changes, i.e. navigating between trips), and independently reloads places
+ * when the place date-range filter changes.
+ *
+ * Cleanup: `isMountedRef` guards every state update made from these async loads — it flips to
+ * `false` in a dedicated unmount effect's cleanup, and each load function checks it before
+ * calling its setter. Without this, navigating away from a trip while its initial fetch is still
+ * in flight (or switching `tripId` quickly) could apply a stale response's data to a page that's
+ * already showing something else, or update state after unmount — see
+ * feedback_coding_principles.md.
+ */
 export default function TripDetailPage() {
   const { tripId } = useParams();
   const [trip, setTrip] = useState(null);
@@ -38,21 +56,33 @@ export default function TripDetailPage() {
     dateRange: expenseDateRange,
   });
 
+  const isMountedRef = useRef(true);
+  useEffect(
+    () => () => {
+      isMountedRef.current = false;
+    },
+    []
+  );
+
   const loadMembers = useCallback(async () => {
-    setMembers(await tripApi.listTripMembers(tripId));
+    const data = await tripApi.listTripMembers(tripId);
+    if (isMountedRef.current) setMembers(data);
   }, [tripId]);
 
   const loadPlaces = useCallback(async () => {
-    setPlaces(await placeApi.listPlaces(tripId, { fromDate: placeDateRange[0], toDate: placeDateRange[1] }));
+    const data = await placeApi.listPlaces(tripId, { fromDate: placeDateRange[0], toDate: placeDateRange[1] });
+    if (isMountedRef.current) setPlaces(data);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tripId, placeDateRange[0], placeDateRange[1]]);
 
   const loadSettlement = useCallback(async () => {
-    setSettlement(await tripApi.getSettlement(tripId));
+    const data = await tripApi.getSettlement(tripId);
+    if (isMountedRef.current) setSettlement(data);
   }, [tripId]);
 
   const loadNotes = useCallback(async () => {
-    setNotes(await tripApi.listTripNotes(tripId));
+    const data = await tripApi.listTripNotes(tripId);
+    if (isMountedRef.current) setNotes(data);
   }, [tripId]);
 
   useEffect(() => {
@@ -66,11 +96,13 @@ export default function TripDetailPage() {
           loadSettlement(),
           loadNotes(),
         ]);
-        setTrip(tripData);
+        if (isMountedRef.current) setTrip(tripData);
       } catch (error) {
-        message.error(extractErrorMessage(error, "Không thể tải thông tin chuyến đi"));
+        if (isMountedRef.current) {
+          message.error(extractErrorMessage(error, "Không thể tải thông tin chuyến đi"));
+        }
       } finally {
-        setLoading(false);
+        if (isMountedRef.current) setLoading(false);
       }
     }
     loadAll();
@@ -84,6 +116,8 @@ export default function TripDetailPage() {
 
   if (loading || !trip) return <LoadingSpinner />;
 
+  // A new expense can change the settlement (new debt) and, if it attached a new place, the
+  // place list too — so all three are refreshed together instead of just the expense list.
   async function handleExpenseCreated() {
     await Promise.all([reloadExpenses(), loadPlaces(), loadSettlement()]);
   }
@@ -98,6 +132,9 @@ export default function TripDetailPage() {
     }
   }
 
+  // Downloads the exported .xlsx as a Blob and triggers a browser download via a throwaway
+  // <a download> element (no server-hosted download URL exists) — the object URL is revoked
+  // right after the click so it doesn't linger and hold the Blob in memory.
   async function handleExportExcel() {
     setExporting(true);
     try {

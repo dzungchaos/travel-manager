@@ -8,8 +8,16 @@ import { extractErrorMessage } from "../../../utils/errorMessage";
 const CURRENCIES = ["VND", "USD", "EUR", "THB", "JPY", "KRW", "SGD"];
 
 /**
- * `transaction`: null to create, or an existing row to edit.
- * `categories`: the full list — filtered down to the selected kind inside the form.
+ * Create/edit modal for a personal-finance transaction, opened from `FinancePage`'s "Thêm giao
+ * dịch" button or a `TransactionTable` row's "Sửa" link.
+ * @param {object} props
+ * @param {boolean} props.open
+ * @param {object|null} props.transaction - `null` to create; an existing row (with `id`) to edit.
+ * @param {Array<{id, name, kind}>} props.categories - the full list — filtered down to the
+ *   selected kind inside the form as the user flips Thu/Chi.
+ * @param {() => void} props.onClose - called on cancel.
+ * @param {() => void} props.onSaved - called after a successful create/update, so the parent
+ *   can close the modal and re-fetch transactions/summary (`FinancePage`'s `refreshAll`).
  */
 export default function TransactionFormModal({ open, transaction, categories, onClose, onSaved }) {
   const [form] = Form.useForm();
@@ -18,6 +26,8 @@ export default function TransactionFormModal({ open, transaction, categories, on
   // category Select re-filter live as the user flips Thu/Chi.
   const kind = Form.useWatch("kind", form) ?? "EXPENSE";
 
+  // Resets/populates the form every time the modal opens, from the `transaction` prop rather
+  // than a fetch — the row was already loaded by `useFinanceTransactions` in the parent.
   useEffect(() => {
     if (!open) {
       return;

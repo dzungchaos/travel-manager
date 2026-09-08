@@ -7,6 +7,23 @@ import { extractErrorMessage } from "../../../utils/errorMessage";
 
 const CURRENCIES = ["VND", "USD", "EUR", "THB", "JPY", "KRW", "SGD"];
 
+/**
+ * Expense-creation form — the top of the "Chi tiêu" tab in `TripDetailPage`. Covers the full
+ * create-expense flow from docs/CLAUDE.md §6.4: title, amount + currency, an optional category
+ * (left blank to let the backend auto-suggest one from the title), payer, optional "spent at"
+ * (defaults to now server-side if left blank), equal-vs-custom split, and an optional linked
+ * place (existing or created inline).
+ * @param {object} props
+ * @param {string|number} props.tripId
+ * @param {Array<{userId: string|number, displayName: string}>} props.members - trip members,
+ *   used to populate the payer/participant/custom-split pickers.
+ * @param {Array<{id: string|number, name: string}>} props.places - trip places, used to
+ *   populate the "existing place" picker when attaching a place.
+ * @param {string} props.defaultCurrency - the trip's default currency, used as the form's
+ *   initial currency value.
+ * @param {() => void} [props.onCreated] - called after a successful submit (form is reset first),
+ *   so the parent can re-fetch expenses/places/settlement (`TripDetailPage.handleExpenseCreated`).
+ */
 export default function ExpenseForm({ tripId, members, places, defaultCurrency, onCreated }) {
   const [form] = Form.useForm();
   const [splitType, setSplitType] = useState("EQUAL");

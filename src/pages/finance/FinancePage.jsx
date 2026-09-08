@@ -13,6 +13,19 @@ import TransactionFormModal from "./components/TransactionFormModal";
 import CategoryManagerDrawer from "./components/CategoryManagerDrawer";
 import CategoryBreakdownChart from "./components/CategoryBreakdownChart";
 
+/**
+ * "Chi tiêu cá nhân" screen — route `/finance`. The web equivalent of mobile-app's personal
+ * finance section, but **not** offline-first (unlike mobile) since web-app is always online —
+ * it calls `finance-service`'s plain CRUD/summary endpoints directly instead of `/sync`
+ * (docs/ARCHITECTURE.md §16.3).
+ *
+ * Layout: a month navigator + per-currency totals card (income/expense/net, from
+ * `useFinanceSummary`), then two tabs — "Giao dịch" (`TransactionFilterBar` + `TransactionTable`,
+ * from `useFinanceTransactions`) and "Thống kê" (`CategoryBreakdownChart`, sourced from the same
+ * `useFinanceSummary` call's `byCategory`, split further by Thu/Chi with local `statsKind`
+ * state). `TransactionFormModal` (create/edit) and `CategoryManagerDrawer` (category CRUD) are
+ * rendered here and toggled via local state.
+ */
 export default function FinancePage() {
   const { token } = theme.useToken();
   const [monthOffset, setMonthOffset] = useState(0);

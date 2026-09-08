@@ -7,6 +7,11 @@ import DateRangePicker from "../../components/common/DateRangePicker";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
 import { formatDate } from "../../utils/dateFormatter";
 
+/**
+ * Trip list screen — route `/trips`, the default landing page after login. Search-by-name box +
+ * date-range filter (both backed by `useTrips`), a list of trips (click to open
+ * `TripDetailPage`), and a "Tạo chuyến đi" button linking to `CreateTripPage`.
+ */
 export default function TripListPage() {
   const navigate = useNavigate();
   const [name, setName] = useState("");

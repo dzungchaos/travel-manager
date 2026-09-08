@@ -13,6 +13,12 @@ import CreateTripPage from "../pages/trips/CreateTripPage";
 import TripDetailPage from "../pages/trips/TripDetailPage";
 import NotFoundPage from "../pages/NotFoundPage";
 
+/**
+ * The app's route table, mounted once by `App.jsx`. Public routes (`/login`, `/register`,
+ * `/forgot-password`) render standalone; every other route is nested under `ProtectedRoute`
+ * (redirects to `/login` when not authenticated) and `AppLayout` (header + sidebar chrome).
+ * `*` falls back to `NotFoundPage`.
+ */
 export default function AppRouter() {
   return (
     <BrowserRouter>

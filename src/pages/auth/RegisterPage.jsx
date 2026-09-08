@@ -5,6 +5,11 @@ import { useAuth } from "../../hooks/useAuth";
 import { extractErrorMessage } from "../../utils/errorMessage";
 import Logo from "../../components/common/Logo";
 
+/**
+ * Registration screen — public route `/register`. Phone number + password + display name; on
+ * success the user is auto-logged-in (`AuthContext.register` stores the token and profile) and
+ * redirected straight to `/trips`, no separate login step.
+ */
 export default function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();

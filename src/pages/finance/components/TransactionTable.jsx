@@ -2,6 +2,18 @@ import { Empty, Popconfirm, Table, Typography } from "antd";
 import { formatCurrency } from "../../../utils/currencyFormatter";
 import { formatDateTime } from "../../../utils/dateFormatter";
 
+/**
+ * Paginated table of personal-finance transactions — `FinancePage`'s "Giao dịch" tab main
+ * content, below `TransactionFilterBar`. Each row shows time/category/note/signed amount
+ * (green "+" for income, red "−" for expense) and "Sửa"/"Xoá" actions. Purely presentational —
+ * no data fetching of its own (the parent's `useFinanceTransactions` hook owns the data).
+ * @param {object} props
+ * @param {Array<object>} props.transactions - `{id, kind, amount, currency, categoryId, occurredAt, note}` each.
+ * @param {Array<{id, name}>} props.categories - used to resolve `categoryId` to a name.
+ * @param {boolean} props.loading
+ * @param {(transaction: object) => void} props.onEdit - called with the row when "Sửa" is clicked.
+ * @param {(id: string|number) => void} props.onDelete - called with the id after the "Xoá" confirm.
+ */
 export default function TransactionTable({ transactions, categories, loading, onEdit, onDelete }) {
   const categoryById = new Map(categories.map((c) => [c.id, c]));
 
