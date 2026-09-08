@@ -119,6 +119,157 @@ Tất cả endpoint dưới `/api/v1`. Trừ `/auth/**` và `/admin/**`, các en
 **Admin** (header `X-Admin-Key`, không dùng JWT)
 - `POST /admin/reset-password` — `{phoneNumber}` hoặc `{requestId}` → mật khẩu mới plain-text, revoke toàn bộ refresh token cũ
 
+## Luồng nghiệp vụ chi tiết
+
+Mọi luồng bên dưới đi qua chung một đường: **Client (web-app/mobile-app) → Gateway (`gateway-service`, port 8280) → user-service (port 8281)**. Gateway áp dụng 2 filter chính trước khi forward: `PublicRouteMatcher`/`JwtAuthGlobalFilter` (bỏ qua hoặc bắt buộc kiểm tra JWT tùy path) và `ProxyForwardingFilter` (forward request nguyên trạng, gắn `X-Forwarded-For` = IP thật của client — dùng bởi `RateLimitFilter`/`AdminKeyAuthFilter` ở service này qua `util.ClientIpResolver`). Các luồng dưới đây chỉ mô tả riêng phần từ Gateway trở đi mà user-service tham gia.
+
+### 1. Đăng ký tài khoản
+
+1. **Client**: người dùng điền số điện thoại + mật khẩu + tên hiển thị trên `RegisterPage.jsx` (web-app) / `RegisterScreen.tsx` (mobile-app), bấm "Đăng ký".
+2. **Gateway**: `POST /api/v1/auth/register` khớp `PublicRouteMatcher` (prefix `/api/v1/auth/**`) → bỏ qua kiểm tra JWT → `ProxyForwardingFilter` forward tới user-service.
+3. **User Service**: `AuthController.register` nhận `RegisterRequest` (đã validate: `phoneNumber` đúng regex, `password` 6–100 ký tự, `displayName` ≤ 100 ký tự) → gọi `AuthService.register`. Service kiểm tra `UserRepository.existsByPhoneNumber`; nếu trùng ném `DuplicatePhoneNumberException` (→ Gateway trả `409`). Nếu không trùng: băm mật khẩu bằng `PasswordEncoder` (BCrypt), tạo `User` mới, lưu qua `UserRepository.save`.
+4. **Gọi ngoài**: `TelegramNotifierService.notifyNewRegistration` gửi tin nhắn cho admin qua Telegram Bot API `sendMessage` (best-effort — lỗi gửi không làm fail request đăng ký, chỉ log).
+5. **DB/Redis**: ghi 1 dòng mới vào `user_service.users` (Postgres). `AuthService.issueTokens` sinh access token (RS256, `JwtTokenProvider`) và refresh token (`TokenService.issueRefreshToken` ghi `refresh_token:{token} → userId` + thêm vào set `user_refresh_tokens:{userId}` trong Redis, TTL 30 ngày).
+6. **Response**: `AuthController.register` set cookie `refreshToken` (httpOnly, Secure, SameSite=None) rồi trả `201` với body `{accessToken, refreshToken}`.
+7. **Client hiển thị**: lưu `accessToken` (memory/state), điều hướng vào màn hình chính (đã đăng nhập); web-app không cần tự lưu `refreshToken` (đã nằm trong cookie), mobile-app lưu `refreshToken` từ body vào `expo-secure-store`.
+
+### 2. Đăng nhập
+
+1. **Client**: người dùng nhập số điện thoại + mật khẩu trên `LoginPage.jsx`/`LoginScreen.tsx`, bấm "Đăng nhập".
+2. **Gateway**: `POST /api/v1/auth/login` — public path, forward thẳng như trên.
+3. **User Service**: `AuthController.login` → `AuthService.login`: tìm `User` theo `phoneNumber` (`UserRepository.findByPhoneNumber`); nếu không có hoặc `PasswordEncoder.matches` sai → ném `InvalidCredentialsException` với cùng một thông điệp chung chung cho cả 2 trường hợp (tránh lộ số điện thoại nào đã đăng ký) → Gateway trả `401`.
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: chỉ đọc `users` (Postgres) để xác thực; ghi refresh token mới vào Redis như luồng đăng ký (`TokenService.issueRefreshToken`).
+6. **Response**: set cookie `refreshToken` + trả `200` với `{accessToken, refreshToken}`.
+7. **Client hiển thị**: như luồng đăng ký — vào màn hình chính.
+
+### 3. Quên mật khẩu (không OTP — báo admin qua Telegram)
+
+Luồng này có 2 giai đoạn: người dùng tạo yêu cầu, và admin xử lý yêu cầu (2 cách: gọi API admin trực tiếp, hoặc bấm nút ngay trong Telegram).
+
+**Giai đoạn A — Người dùng tạo yêu cầu:**
+1. **Client**: người dùng bấm "Quên mật khẩu?" trên `LoginPage.jsx`/`LoginScreen.tsx`, chuyển sang `ForgotPasswordPage.jsx`/`ForgotPasswordScreen.tsx`, nhập số điện thoại.
+2. **Gateway**: `POST /api/v1/auth/forgot-password` — public path, có `RateLimitFilter` giới hạn 3 lần/giờ theo IP ở phía user-service.
+3. **User Service**: `AuthController.forgotPassword` → `PasswordResetService.createResetRequest`: kiểm tra `UserRepository.existsByPhoneNumber`, không tồn tại → `UserNotFoundException` (`404`). Tồn tại → sinh `requestId` (UUID).
+4. **Gọi ngoài**: `TelegramNotifierService.notifyPasswordResetRequest` gửi tin nhắn Telegram cho admin, nội dung gồm số điện thoại/thời điểm/`requestId`, kèm **nút inline "🔁 Cấp lại mật khẩu"** (`callback_data = "reset_password:" + requestId`).
+5. **DB/Redis**: ghi Redis hash `password_reset:{requestId} → {phoneNumber, status=PENDING, createdAt}`, TTL 24h (tự hết hạn nếu admin không xử lý).
+6. **Response**: `202`, không có body.
+7. **Client hiển thị**: thông báo "Yêu cầu đã được gửi, vui lòng chờ admin liên hệ lại" — không có xác nhận tức thời nào khác vì admin xử lý thủ công.
+
+**Giai đoạn B1 — Admin xử lý qua API (Postman/curl, không qua Gateway JWT):**
+1. **Client**: admin (không phải web-app/mobile-app) gọi trực tiếp `POST /api/v1/admin/reset-password` kèm header `X-Admin-Key`.
+2. **Gateway**: forward nguyên trạng prefix `/api/v1/admin/**` (không tự áp JWT).
+3. **User Service**: `AdminKeyAuthFilter` so khớp `X-Admin-Key` (constant-time) — sai/thiếu → `401` + `TelegramNotifierService.notifyAdminKeyMismatch` báo động admin qua Telegram. Đúng → `AdminController.resetPassword` → `PasswordResetService.resetPassword(phoneNumber, requestId)`: resolve số điện thoại (trực tiếp hoặc từ Redis hash theo `requestId`), sinh mật khẩu mới (`RandomPasswordGenerator.generate()`), băm, ghi đè `User.passwordHash`.
+4. **Gọi ngoài**: không có (đây chính là hành động resolve, không tự gọi lại Telegram).
+5. **DB/Redis**: `UPDATE user_service.users` (mật khẩu mới); `TokenService.revokeAllForUser` xóa toàn bộ refresh token cũ của user trong Redis; xóa key `password_reset:{requestId}` nếu resolve qua `requestId` (chống dùng lại).
+6. **Response**: `200` với `{phoneNumber, newPassword}` (plain-text — chỉ admin thấy).
+7. **Client hiển thị**: admin tự đọc kết quả trong Postman/curl và báo lại thủ công cho người dùng (điện thoại/nhắn tin ngoài app).
+
+**Giai đoạn B2 — Admin bấm nút trong Telegram (không qua Gateway, không qua HTTP request nào từ admin):**
+1. **"Client"**: admin bấm nút "🔁 Cấp lại mật khẩu" ngay trong ứng dụng Telegram trên điện thoại.
+2. **Gateway**: không tham gia — đây là kết nối long-poll độc lập từ user-service ra thẳng Telegram Bot API.
+3. **User Service**: `TelegramUpdatePoller` (thread nền `telegram-update-poller`, khởi động ở `@PostConstruct start()`, dừng sạch ở `@PreDestroy stop()`) đang long-poll `getUpdates` nhận được update chứa `callback_query` → `handleCallbackQuery`: kiểm tra `callback_data` đúng tiền tố reset-password, kiểm tra `from.id` khớp `TELEGRAM_ADMIN_CHAT_ID` (`isFromTrustedAdmin` — không khớp thì từ chối, trả popup "Không có quyền", không đổi gì) → gọi **đúng cùng một method** `PasswordResetService.resetPassword(null, requestId)` như Giai đoạn B1.
+4. **Gọi ngoài**: `TelegramNotifierService.editMessageText` sửa tin nhắn gốc thành "✅ Đã cấp lại mật khẩu" kèm mật khẩu mới, và `answerCallbackQuery` tắt icon loading trên nút.
+5. **DB/Redis**: giống hệt Giai đoạn B1 (UPDATE `users`, revoke refresh token, xóa Redis key request) — vì gọi chung 1 service method.
+6. **Response**: không có HTTP response (đây không phải luồng HTTP) — kết quả thể hiện qua tin nhắn Telegram được sửa.
+7. **Client hiển thị**: admin thấy ngay trong Telegram; nếu bấm lần 2 (double-press) hoặc request đã hết hạn, `resetPassword` ném exception → popup báo "Yêu cầu không tồn tại hoặc đã được xử lý", tin nhắn gốc giữ nguyên.
+
+### 4. Đổi mật khẩu (khi đã đăng nhập)
+
+1. **Client**: người dùng vào `ProfilePage.jsx`/`ProfileScreen.tsx`, mở form đổi mật khẩu, nhập mật khẩu cũ + mới.
+2. **Gateway**: `PUT /api/v1/users/me/password` — cần JWT hợp lệ (`JwtAuthGlobalFilter` kiểm tra trước khi forward).
+3. **User Service**: `JwtAuthenticationFilter` set `Authentication` từ token → `UserController.changePassword` lấy `userId` qua `AuthenticatedUserId.resolve` → `UserService.changePassword`: kiểm tra `oldPassword` khớp hash hiện tại (sai → `InvalidCredentialsException`, `401`), băm và ghi đè `newPassword`.
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: `UPDATE users.password_hash`; `TokenService.revokeAllForUser` xóa toàn bộ refresh token cũ (đăng xuất mọi thiết bị khác, buộc đăng nhập lại bằng mật khẩu mới).
+6. **Response**: `204`, không có body.
+7. **Client hiển thị**: thông báo đổi mật khẩu thành công; access token hiện tại của phiên đang dùng vẫn còn hiệu lực tới khi hết hạn tự nhiên (tối đa 30 phút — đánh đổi JWT stateless).
+
+### 5. Cập nhật hồ sơ cá nhân
+
+1. **Client**: người dùng sửa tên hiển thị/avatar URL trên `ProfilePage.jsx`/`ProfileScreen.tsx`, bấm "Lưu".
+2. **Gateway**: `PUT /api/v1/users/me` — cần JWT.
+3. **User Service**: `UserController.updateProfile` → `UserService.updateProfile`: load `User` hiện tại, ghi đè `displayName`/`avatarUrl`.
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: `UPDATE users.display_name, avatar_url` (Postgres); không đụng Redis.
+6. **Response**: `200` với `UserProfileResponse` đầy đủ (kể cả `phoneNumber`, `createdAt`).
+7. **Client hiển thị**: cập nhật tên/avatar hiển thị ở header/drawer ngay từ response, không cần gọi lại `GET /users/me`.
+
+### 6. Bạn bè — tìm theo số điện thoại rồi gửi lời mời kết bạn
+
+1. **Client**: người dùng mở `FriendsPage.jsx`/`FriendsScreen.tsx`, nhập số điện thoại vào ô tìm kiếm để thêm bạn.
+2. **Gateway**: `GET /api/v1/users/search?phone=` (cần JWT) — tìm trước để xác nhận đúng người trước khi gửi lời mời.
+3. **User Service**: `PublicUserController.searchByPhone` → `UserService.getPublicProfileByPhone` — không tìm thấy → `UserNotFoundException` (`404`).
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: chỉ đọc `users` theo `phone_number` (index unique).
+6. **Response**: `200` với `PublicUserResponse` (`id`, `displayName`, `avatarUrl` — không có số điện thoại trong response, dù đầu vào là số điện thoại).
+7. **Client hiển thị**: hiện tên/avatar để người dùng xác nhận đúng người, rồi bấm "Gửi lời mời kết bạn" →
+   - **Client** gọi tiếp `POST /api/v1/friends/requests` với `{phoneNumber}`.
+   - **Gateway**: forward (cần JWT).
+   - **User Service**: `FriendController.sendRequest` → `FriendService.sendRequest`: resolve người nhận, chặn tự gửi cho chính mình, kiểm tra chưa tồn tại quan hệ nào ở cả 2 chiều (`FriendshipRepository.findByUserIdAndFriendId` gọi 2 lần) — nếu có rồi → `FriendshipException` (`409`, thông điệp khác nhau tùy đã là bạn hay đã có lời mời).
+   - **DB/Redis**: `INSERT` 1 dòng `friendship` (status `PENDING`) vào Postgres.
+   - **Response**: `201` với `FriendResponse` (mô tả người nhận, status `PENDING`).
+   - **Client hiển thị**: đổi nút thành "Đã gửi lời mời", vô hiệu hóa gửi lại.
+
+### 7. Bạn bè — chấp nhận lời mời
+
+1. **Client**: người dùng mở tab "Lời mời kết bạn" trên `FriendsPage.jsx`/`FriendsScreen.tsx` (danh sách load từ `GET /api/v1/friends/requests` — xem luồng 9), bấm "Chấp nhận" trên 1 lời mời.
+2. **Gateway**: `PUT /api/v1/friends/requests/{id}/accept` — cần JWT.
+3. **User Service**: `FriendController.acceptRequest` → `FriendService.acceptRequest`: `findIncomingPending` xác nhận `{id}` là lời mời `PENDING` gửi *đến* người gọi (không phải do người gọi tự gửi) — sai điều kiện → `FriendRequestNotFoundException` (`404`). Đúng → đổi `status = ACCEPTED`.
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: `UPDATE friendship.status` (Postgres); không đụng Redis.
+6. **Response**: `200` với `FriendResponse` (mô tả người gửi lời mời, status `ACCEPTED`).
+7. **Client hiển thị**: xóa lời mời khỏi danh sách chờ, thêm người này vào danh sách bạn bè (hoặc gọi lại `GET /friends` để làm mới).
+
+### 8. Bạn bè — từ chối lời mời
+
+1. **Client**: bấm "Từ chối" trên 1 lời mời ở tab "Lời mời kết bạn".
+2. **Gateway**: `PUT /api/v1/friends/requests/{id}/reject` — cần JWT.
+3. **User Service**: `FriendController.rejectRequest` → `FriendService.rejectRequest`: cùng điều kiện `findIncomingPending` như luồng chấp nhận, nhưng **xóa hẳn dòng `friendship`** thay vì đổi status (không có status `REJECTED` — xem `FriendshipStatus`) — người gửi được phép gửi lại lời mời sau này.
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: `DELETE` dòng `friendship` khỏi Postgres.
+6. **Response**: `204`, không có body.
+7. **Client hiển thị**: xóa lời mời khỏi danh sách chờ.
+
+### 9. Bạn bè — danh sách & tìm kiếm bạn bè
+
+1. **Client**: `FriendsPage.jsx`/`FriendsScreen.tsx` load lần đầu, hoặc người dùng gõ vào ô tìm kiếm bạn bè để lọc (ví dụ trước khi thêm thành viên chuyến đi ở `trip-service`).
+2. **Gateway**: `GET /api/v1/friends` (danh sách đầy đủ) hoặc `GET /api/v1/friends/search?name=` (lọc theo tên) — cả 2 cần JWT.
+3. **User Service**: `FriendController.listFriends`/`searchFriends` → `FriendService.listFriends`/`searchFriends`: `FriendshipRepository.findAcceptedForUser` lấy mọi dòng `friendship` status `ACCEPTED` mà người gọi là 1 trong 2 phía (JPQL `OR` — bắt buộc vì quan hệ là hàng có hướng); `searchFriends` lọc thêm theo substring tên hiển thị (không phân biệt hoa/thường, xử lý trong bộ nhớ vì quy mô nhỏ).
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: chỉ đọc `friendship` + `users` (Postgres, để lấy tên/SĐT phía "người kia").
+6. **Response**: `200` với danh sách `FriendResponse` (status luôn `ACCEPTED`).
+7. **Client hiển thị**: render danh sách bạn bè (tên, avatar) — dùng để hiển thị trực tiếp, hoặc làm nguồn chọn thành viên khi tạo/thêm người vào chuyến đi.
+
+### 10. Bạn bè — hủy kết bạn
+
+1. **Client**: người dùng bấm "Hủy kết bạn" trên 1 người trong danh sách bạn bè ở `FriendsPage.jsx`/`FriendsScreen.tsx`.
+2. **Gateway**: `DELETE /api/v1/friends/{id}` — cần JWT.
+3. **User Service**: `FriendController.unfriend` → `FriendService.unfriend`: tìm dòng `friendship` status `ACCEPTED` mà người gọi là 1 trong 2 phía — không có → `FriendRequestNotFoundException` (`404`).
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: `DELETE` dòng `friendship` khỏi Postgres (không lưu vết đã từng là bạn).
+6. **Response**: `204`, không có body.
+7. **Client hiển thị**: xóa người này khỏi danh sách bạn bè hiển thị.
+
+### 11. Làm mới access token (silent refresh)
+
+1. **Client**: không do người dùng chủ động bấm — web-app tự gọi khi tải lại trang (khôi phục phiên từ cookie) hoặc trước khi access token hết hạn; mobile-app tương tự dựa trên refresh token lưu ở `expo-secure-store`.
+2. **Gateway**: `POST /api/v1/auth/refresh` — public path (không cần access token hợp lệ, vì mục đích chính là *thay thế* nó).
+3. **User Service**: `AuthController.refresh` resolve refresh token (ưu tiên cookie, sau đó body JSON) → `AuthService.refresh`: `TokenService.resolveUserId` tra Redis — không có/hết hạn → `InvalidTokenException` (`401`, client hiểu là "đã đăng xuất", điều hướng về màn hình login). Có → load `User`, **rotate**: revoke refresh token cũ (`TokenService.revoke`) *trước khi* issue cặp token mới (chống replay).
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: đọc `users` (Postgres, xác nhận tài khoản còn tồn tại); Redis: xóa token cũ + ghi token mới (như luồng đăng nhập).
+6. **Response**: set lại cookie `refreshToken` mới + trả `200` với `{accessToken, refreshToken}` mới.
+7. **Client hiển thị**: không có thay đổi giao diện trực tiếp — access token mới được dùng ngầm cho các request tiếp theo; nếu bước 3 thất bại, client điều hướng người dùng về màn hình đăng nhập.
+
+### 12. Đăng xuất
+
+1. **Client**: người dùng bấm "Đăng xuất" trên màn hình hồ sơ/menu.
+2. **Gateway**: `POST /api/v1/auth/logout` — public path.
+3. **User Service**: `AuthController.logout` resolve refresh token (cookie hoặc body, có thể không có) → nếu có, gọi `AuthService.logout` → `TokenService.revoke` (best-effort, refresh token không hợp lệ/đã hết hạn vẫn coi là thành công).
+4. **Gọi ngoài**: không có.
+5. **DB/Redis**: xóa key `refresh_token:{token}` khỏi Redis (và khỏi set `user_refresh_tokens:{userId}`); không đụng Postgres.
+6. **Response**: xóa cookie `refreshToken` (max-age 0) + trả `204`.
+7. **Client hiển thị**: xóa access token khỏi state/bộ nhớ, điều hướng về màn hình đăng nhập. Access token cũ (nếu ai đó đánh cắp được) vẫn kỹ thuật còn dùng được tới khi hết hạn tự nhiên — đánh đổi JWT stateless đã ghi nhận ở mục "Lưu ý kỹ thuật" bên dưới.
+
 ## Trạng thái hiện tại
 
 - [x] **Nút "Cấp lại mật khẩu" ngay trong tin nhắn Telegram** (2026-08-23): `TelegramUpdatePoller` long-poll `getUpdates` trong 1 thread nền (không dùng webhook — không cần mở endpoint public mới). Bấm nút gọi lại đúng `PasswordResetService.resetPassword()` hiện có, có kiểm tra `from.id` khớp `TELEGRAM_ADMIN_CHAT_ID` trước khi xử lý, và an toàn nếu bấm 2 lần (request đã dùng sẽ báo lỗi qua popup, không reset lại). **Verify thật**: kích hoạt `/forgot-password` thật, bấm nút thật trên Telegram, xác nhận tin nhắn đổi thành "✅ Đã cấp lại mật khẩu" kèm mật khẩu mới, DB cập nhật đúng (kiểm tra qua log `UPDATE user_service.users`). Xem `docs/ARCHITECTURE.md` §5.
