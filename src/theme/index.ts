@@ -34,8 +34,12 @@ function toNavigationTheme(base: NavigationTheme, colors: AppColorScheme): Navig
       ...base.colors,
       primary: colors.primary,
       background: colors.background,
-      card: colors.surface,
-      text: colors.onSurface,
+      // Deliberately the tonal container (not `surface`) — headers and the bottom tab bar
+      // are meant to read as a visibly-green "brand frame" around white content cards, not
+      // blend into them. Both header and tab bar pull their background from this same
+      // `card` token (react-navigation's contract), so this one change covers both.
+      card: colors.primaryContainer,
+      text: colors.onPrimaryContainer,
       border: colors.outlineVariant,
       notification: colors.tertiary,
     },

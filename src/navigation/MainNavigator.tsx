@@ -1,8 +1,9 @@
 import React from "react";
-import { View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useAppTheme } from "../theme";
 import type { FinanceStackParamList, MainTabParamList, ProfileStackParamList, TripsStackParamList } from "./types";
 
 import TripListScreen from "../screens/trips/TripListScreen";
@@ -94,8 +95,26 @@ function ProfileNavigator() {
 }
 
 export default function MainNavigator() {
+  const { colors } = useAppTheme();
+
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false }}>
+    <Tab.Navigator
+      screenOptions={{
+        headerShown: false,
+        // The default borderless Android ripple isn't clipped to the tab item's bounds —
+        // it visibly bleeds into neighbouring tabs on every press (reported 2026-09-08).
+        // A bounded, theme-coloured ripple fixes both: containment and colour consistency.
+        tabBarButton: ({ ref: _ref, ...props }) => (
+          <Pressable
+            {...props}
+            android_ripple={
+              Platform.OS === "android" ? { color: colors.primary + "33", borderless: false } : undefined
+            }
+            style={[props.style, { overflow: "hidden" }]}
+          />
+        ),
+      }}
+    >
       <Tab.Screen
         name="TripsTab"
         component={TripsNavigator}

@@ -129,3 +129,8 @@ GATEWAY_BASE_URL=http://<IP_LAN_cua_may_chay_backend>:8280
 - **`useMemo` cho context value.** Không có nó thì object đổi identity mỗi lần render và ép mọi consumer render lại vô ích.
 - **Tầng lõi không phụ thuộc vào feature.** `AuthContext`/`axiosClient` không được import từ `src/features/**`; nếu một feature cần phản ứng với việc đăng xuất thì tự nó theo dõi trạng thái auth (như `FinanceProvider` đang làm). Làm ngược lại thì mỗi feature thêm vào sau đều bị đấu dây vào luồng logout, và unit test của auth sẽ kéo theo cả native module của feature đó.
 - **Feature lớn đặt trong `src/features/<tên>/`** với đủ tầng riêng (storage/api/sync/screens), thay vì rải vào `src/screens` + `src/api` chung — xem `src/features/finance/` làm mẫu.
+
+### 6.2 Bổ sung 2026-09-08
+
+- **Header + tab bar dùng `colors.primaryContainer`, không phải `colors.surface`.** Phản hồi thật: chỉ có nút bấm đổi màu xanh cốm là chưa đủ rõ, nền vẫn trắng. `toNavigationTheme` ở `src/theme/index.ts` map `card` (react-navigation dùng chung token này cho cả header lẫn tab bar) sang `primaryContainer` để 2 khu vực đó thành 1 "khung thương hiệu" rõ màu bao quanh nội dung — nội dung bên trong (Card/Surface) vẫn giữ `colors.surface` trắng để dễ đọc dữ liệu.
+- **Ripple của `tabBarButton` phải set tường minh, không dùng mặc định của react-navigation.** Ripple mặc định (`borderless: true`, không set màu) không bị cắt gọn theo item — tràn sang tab bên cạnh mỗi lần bấm (lỗi thật, tái hiện ổn định, phát hiện 2026-09-08). `MainNavigator.tsx` tự truyền `tabBarButton` dùng `Pressable` với `android_ripple={{ color: colors.primary + "33", borderless: false }}` + `overflow: "hidden"`.
