@@ -18,6 +18,16 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<TripsStackParamList, "ExpenseList">;
 
+/**
+ * Expense list of a trip (`TripsStackParamList.ExpenseList`, opened from the "Chi tiêu" card on
+ * `TripDetailScreen`). Filters by category and a spent-at date range (`useExpenses` hook), lets
+ * the user jump to `ExpenseForm` to add one, and exports the trip's expenses + settlement to an
+ * `.xlsx` file via `tripApi.exportExpensesExcel` + `expo-sharing` (RN has no browser-style
+ * download — see mobile-app/CLAUDE.md).
+ *
+ * Reloads whenever the screen regains focus (`navigation.addListener("focus", reload)`), so an
+ * expense added on `ExpenseForm` shows up immediately on return.
+ */
 export default function ExpenseListScreen({ route, navigation }: Props) {
   const { tripId, defaultCurrency } = route.params;
   const [category, setCategory] = useState<ExpenseCategory | undefined>(undefined);
@@ -53,8 +63,18 @@ export default function ExpenseListScreen({ route, navigation }: Props) {
   }
 
   useEffect(() => {
-    tripApi.listTripMembers(tripId).then(setMembers);
-    placeApi.listPlaces(tripId).then(setPlaces);
+    // ExpenseCard needs both lists to resolve display names and place labels; a failure here just
+    // shows a "Không thể tải..." snackbar and leaves the expense list itself usable (falls back to
+    // `#userId`/no place name — see ExpenseCard) rather than the previous unguarded .then(), which
+    // left an unhandled rejection and silently empty members/places on any network error.
+    tripApi
+      .listTripMembers(tripId)
+      .then(setMembers)
+      .catch((e) => setSnackbar(extractErrorMessage(e, "Không thể tải danh sách thành viên")));
+    placeApi
+      .listPlaces(tripId)
+      .then(setPlaces)
+      .catch((e) => setSnackbar(extractErrorMessage(e, "Không thể tải danh sách địa điểm")));
   }, [tripId]);
 
   useEffect(() => {

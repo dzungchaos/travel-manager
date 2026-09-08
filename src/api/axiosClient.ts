@@ -7,6 +7,13 @@ import {
   setRefreshToken,
 } from "./tokenStore";
 
+/**
+ * The single HTTP client every `src/api/*.ts` module uses to reach `gateway-service` — screens and
+ * components must never call `axios` directly (mobile-app/CLAUDE.md §6). Attaches the current
+ * access token to every outgoing request and transparently retries a request once after a 401 by
+ * refreshing the token pair (see {@link refreshTokens} below).
+ */
+
 const baseURL = process.env.EXPO_PUBLIC_GATEWAY_BASE_URL;
 
 const axiosClient = axios.create({ baseURL });
@@ -38,6 +45,16 @@ export function setOnAuthFailure(handler: (() => void) | null): void {
 // web-app after finding this race there via React StrictMode's double effect invocation.)
 let refreshPromise: Promise<{ accessToken: string; refreshToken: string }> | null = null;
 
+/**
+ * Refreshes the token pair, deduping concurrent callers into a single in-flight request (see the
+ * comment above). Persists the new tokens to {@link setAccessToken}/{@link setRefreshToken} as a
+ * side effect before resolving. Called by the 401 response interceptor below and by
+ * `AuthContext`'s bootstrap-on-mount effect — never call `authApi.refresh()` directly.
+ *
+ * @returns The new token pair.
+ * @throws If there is no stored refresh token, or the server rejects it (expired/already used) —
+ *   callers treat this as "session is over" and clear local state.
+ */
 export function refreshTokens(): Promise<{ accessToken: string; refreshToken: string }> {
   if (!refreshPromise) {
     refreshPromise = getRefreshToken()

@@ -17,6 +17,15 @@ const ICON_CHOICES = [
   "wallet-outline", "dots-horizontal",
 ] as const;
 
+/**
+ * Category CRUD screen (`FinanceStackParamList.CategoryManager`, opened from the shape-outline icon
+ * in `TransactionListScreen`'s header). Filtered by kind (Thu/Chi) since a category belongs to
+ * exactly one — a small fixed icon set (`ICON_CHOICES`) stands in for a full picker, appropriate at
+ * this app's personal scale. All writes go through `useFinance()` (`saveCategory`/`removeCategory`),
+ * so they hit local SQLite immediately and sync in the background like every other finance
+ * mutation; deleting a category never rewrites transactions that already reference it (they keep
+ * showing its old name — see `financeSummary.ts`).
+ */
 export default function CategoryManagerScreen() {
   const { categories, saveCategory, removeCategory } = useFinance();
   const { colors } = useAppTheme();

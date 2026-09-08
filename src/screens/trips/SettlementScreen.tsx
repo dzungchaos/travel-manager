@@ -15,6 +15,22 @@ import { useAuth } from "../../hooks/useAuth";
 
 type Props = NativeStackScreenProps<TripsStackParamList, "Settlement">;
 
+/**
+ * Debt/settlement screen (`TripsStackParamList.Settlement`, opened from the "Công nợ" card on
+ * `TripDetailScreen`). Shows the trip's minimal-transaction-count debt list from
+ * `tripApi.getSettlement` (docs/ARCHITECTURE.md §8's netting algorithm), all converted to one
+ * `settlement.currency`.
+ *
+ * **"Đã nhận" confirmation (added 2026-09-08):** for each transaction owed *to* the current user
+ * (`item.toUserId === user?.id`), a "Đã nhận" button calls `tripApi.confirmSettlementPayment` for
+ * just that `fromUserId`; when more than one person owes the current user, an additional "Xác nhận
+ * đã nhận tất cả" button confirms all of them at once (omits `fromUserId`). Only the creditor sees
+ * either button — enforced both here (UI) and server-side from the JWT (the API never accepts a
+ * client-supplied `toUserId`). Each confirmation replaces `settlement` wholesale with the response,
+ * which is a freshly recomputed result — not a local patch — because confirmed payments feed back
+ * into the *net balance* step before re-running netting, so the from/to pairing can legitimately
+ * change (see the design note in docs/ARCHITECTURE.md §8).
+ */
 export default function SettlementScreen({ route }: Props) {
   const { tripId } = route.params;
   const { user } = useAuth();

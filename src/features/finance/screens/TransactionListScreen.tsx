@@ -19,6 +19,17 @@ type Props = NativeStackScreenProps<FinanceStackParamList, "TransactionList">;
 
 type KindFilter = "ALL" | "INCOME" | "EXPENSE";
 
+/**
+ * Personal-finance landing screen (`FinanceStackParamList.TransactionList`, the "Chi tiêu" tab's
+ * root). Shows one month at a time (‹ › navigation, future months disabled) with per-currency
+ * totals in the header, a Thu/Chi/Tất cả filter, and the transaction list itself — all read
+ * straight from `useFinance()`'s in-memory state, which mirrors local SQLite. `SyncStatusBar` at
+ * the top surfaces offline/pending/syncing state without blocking anything below it.
+ *
+ * Reloads on focus (`useFocusEffect`) so returning from `TransactionForm` shows the new/edited
+ * entry immediately, and pull-to-refresh triggers `requestSync()` directly (a manual sync request,
+ * not a local reload — the local data is already current).
+ */
 export default function TransactionListScreen({ navigation }: Props) {
   const { transactions, categories, isLoading, requestSync, reload } = useFinance();
   const { colors } = useAppTheme();

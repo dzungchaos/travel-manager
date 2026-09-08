@@ -23,6 +23,9 @@ export function monthRange(offset: number): DateRange {
   return { from: start.toISOString(), to: end.toISOString() };
 }
 
+/** Vietnamese label for the month at `offset` (same meaning as {@link monthRange}'s parameter),
+ * e.g. "Tháng 9/2026 (này)" for the current month, "Tháng 8/2026" for last month. Used by the
+ * month-navigation header on `TransactionListScreen` and `StatisticsScreen`. */
 export function formatMonthLabel(offset: number): string {
   const now = new Date();
   const month = new Date(now.getFullYear(), now.getMonth() + offset, 1);

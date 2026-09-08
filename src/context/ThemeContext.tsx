@@ -19,8 +19,13 @@ interface ThemeContextValue {
   mode: ThemeMode;
   /** What that resolves to right now, after consulting the OS when mode is "system". */
   isDark: boolean;
+  /** The react-native-paper theme object (light or dark) matching `isDark` — pass to
+   * `PaperProvider`. Prefer `useAppTheme()` from `src/theme/index.ts` at component call sites
+   * rather than reading this field directly; it exists mainly for `App.tsx`'s provider wiring. */
   paperTheme: AppTheme;
+  /** The `@react-navigation` theme object matching `isDark` — pass to `NavigationContainer`. */
   navigationTheme: typeof navigationLightTheme;
+  /** Changes the mode and persists the choice. */
   setMode: (mode: ThemeMode) => void;
 }
 
@@ -32,6 +37,26 @@ interface ThemeProviderProps {
   storage?: PreferenceStorage;
 }
 
+/**
+ * Owns Night Mode / colour-scheme state for the whole app — the resolved light/dark theme objects
+ * for both react-native-paper and `@react-navigation`, plus the user's Sáng/Tối/Hệ thống choice.
+ * Wraps everything in `App.tsx` (outermost provider, since `PaperProvider` and `NavigationContainer`
+ * both need its output). Consume via `useThemeContext`; most components should instead read colours
+ * through `useAppTheme()` (`src/theme/index.ts`), which is just `useTheme<AppTheme>()` against
+ * whatever `paperTheme` this provider installed.
+ *
+ * **State managed:** `mode` (persisted user choice), `isDark` (resolved: follows the OS via
+ * `useColorScheme()` when `mode === "system"`, otherwise pinned).
+ *
+ * **When to use:** only `ThemeModePicker` (the Sáng/Tối/Hệ thống switch on `ProfileScreen`) and
+ * `App.tsx` need this context directly — every other component should read `useAppTheme().colors`
+ * instead of branching on `isDark` itself, so a new colour or a palette change never requires
+ * touching call sites.
+ *
+ * **Cleanup:** `isMountedRef` guards the one `setState` that follows an async read (restoring the
+ * saved preference on mount) against firing after an unlikely fast unmount; `useColorScheme`'s own
+ * OS-appearance subscription is managed by React Native itself, not by this provider.
+ */
 export function ThemeProvider({ children, storage = asyncStoragePreferences }: ThemeProviderProps) {
   // useColorScheme subscribes to the OS appearance and re-renders on change, so flipping Android's
   // Night Mode updates the app live while mode === "system".
@@ -79,6 +104,7 @@ export function ThemeProvider({ children, storage = asyncStoragePreferences }: T
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/** Reads {@link ThemeContext}; throws if called outside a `ThemeProvider`. */
 export function useThemeContext(): ThemeContextValue {
   const context = useContext(ThemeContext);
   if (!context) {

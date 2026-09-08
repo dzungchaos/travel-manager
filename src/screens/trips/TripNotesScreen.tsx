@@ -11,6 +11,13 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<TripsStackParamList, "TripNotes">;
 
+/**
+ * Trip notes screen (`TripsStackParamList.TripNotes`, opened from the "Ghi chú" card on
+ * `TripDetailScreen`). Free-text notes (e.g. a Google Photos link, a short comment) with no
+ * structure beyond content + author + timestamp. Any trip member can delete any note, not just
+ * their own — matches trip-service's own lack of per-note ownership (mobile-app/CLAUDE.md §6.6).
+ * Pull-to-refresh re-fetches via `loadNotes`.
+ */
 export default function TripNotesScreen({ route }: Props) {
   const { tripId } = route.params;
   const [notes, setNotes] = useState<TripNote[]>([]);

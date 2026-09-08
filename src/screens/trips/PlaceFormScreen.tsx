@@ -9,6 +9,12 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<TripsStackParamList, "PlaceForm">;
 
+/**
+ * Manual add-place form (`TripsStackParamList.PlaceForm`, opened from `PlaceListScreen`'s FAB).
+ * Requires a name and a Google Maps URL (no lat/lng is stored — see `PlaceCard`, which opens the
+ * URL directly). Calls `placeApi.createPlace` with `createdFrom` implicitly `"MANUAL"` server-side,
+ * as opposed to the place-from-expense path in `ExpenseFormScreen`.
+ */
 export default function PlaceFormScreen({ route, navigation }: Props) {
   const { tripId } = route.params;
   const [name, setName] = useState("");

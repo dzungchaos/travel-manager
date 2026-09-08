@@ -11,6 +11,12 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<ProfileStackParamList, "Profile">;
 
+/**
+ * Profile tab landing screen (`ProfileStackParamList.Profile`). Lets the user edit display name/
+ * avatar URL (`userApi.updateMyProfile`, then `AuthContext.refreshProfile` to pull the saved
+ * values back), links to `ChangePassword`, embeds the Night-Mode switch (`ThemeModePicker`), and
+ * signs out via `useAuth().logout`.
+ */
 export default function ProfileScreen({ navigation }: Props) {
   const { user, refreshProfile, logout } = useAuth();
   const [displayName, setDisplayName] = useState(user?.displayName ?? "");

@@ -9,6 +9,12 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<ProfileStackParamList, "ChangePassword">;
 
+/**
+ * Change-password screen (`ProfileStackParamList.ChangePassword`, reached from `ProfileScreen`'s
+ * "Đổi mật khẩu" button). Requires the current password + a new one >= 6 chars, calls
+ * `userApi.changePassword`, and navigates back on success. Does not touch `AuthContext` — the
+ * session stays valid (this endpoint doesn't rotate/revoke tokens), so no re-login is required.
+ */
 export default function ChangePasswordScreen({ navigation }: Props) {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");

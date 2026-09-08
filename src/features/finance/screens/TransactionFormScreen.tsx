@@ -7,16 +7,28 @@ import { useFinance } from "../FinanceContext";
 import CurrencyInput from "../../../components/common/CurrencyInput";
 import ErrorText from "../../../components/common/ErrorText";
 import MutedText from "../../../components/common/MutedText";
+import { useAppTheme } from "../../../theme";
 import type { TransactionKind } from "../types";
 
 type Props = NativeStackScreenProps<FinanceStackParamList, "TransactionForm">;
 
 const CURRENCIES = ["VND", "USD", "EUR", "THB", "JPY", "KRW", "SGD"];
 
+/**
+ * Create/edit form for one personal-finance transaction (`FinanceStackParamList.TransactionForm`,
+ * pushed from `TransactionListScreen`'s FAB or by tapping a `TransactionCard`).
+ *
+ * `route.params.transactionId` decides the mode: omitted creates a new transaction, present loads
+ * that row from `useFinance().transactions` (already in memory — it comes from local SQLite, not a
+ * network call) and edits it in place. All writes go through `FinanceContext`, which persists to
+ * SQLite immediately and kicks off a background sync — this screen itself never touches the
+ * network or the database directly.
+ */
 export default function TransactionFormScreen({ route, navigation }: Props) {
   const { transactionId } = route.params;
   const isEditing = Boolean(transactionId);
   const { transactions, categories, createTransaction, editTransaction, removeTransaction } = useFinance();
+  const { colors } = useAppTheme();
 
   const existing = useMemo(
     () => (transactionId ? transactions.find((t) => t.id === transactionId) : undefined),
@@ -169,7 +181,7 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
       </Button>
 
       {isEditing ? (
-        <Button mode="outlined" textColor="red" onPress={handleDelete}>
+        <Button mode="outlined" textColor={colors.error} onPress={handleDelete}>
           Xoá giao dịch
         </Button>
       ) : null}

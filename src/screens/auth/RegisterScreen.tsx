@@ -9,6 +9,12 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Register">;
 
+/**
+ * Sign-up screen (`AuthStackParamList.Register`, reached from `LoginScreen`'s "Chưa có tài khoản?"
+ * link). Validates all fields present and password >= 6 chars client-side, then calls
+ * `useAuth().register`; like `LoginScreen`, a success flips `AuthContext` state and
+ * `AppNavigator` handles the transition to the signed-in app on its own.
+ */
 export default function RegisterScreen({ navigation }: Props) {
   const { register } = useAuth();
   const [displayName, setDisplayName] = useState("");

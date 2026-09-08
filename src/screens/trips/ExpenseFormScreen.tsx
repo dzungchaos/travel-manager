@@ -20,6 +20,18 @@ type Props = NativeStackScreenProps<TripsStackParamList, "ExpenseForm">;
 
 const CURRENCIES = ["VND", "USD", "EUR", "THB", "JPY", "KRW", "SGD"];
 
+/**
+ * Add-expense form (`TripsStackParamList.ExpenseForm`, opened from the FAB on `ExpenseListScreen`).
+ * Covers the full expense business rules from mobile-app/CLAUDE.md §5: category defaults to
+ * server-side auto-suggestion when left unset, equal- or custom-split between members, an optional
+ * `spentAt` (blank = now, picked via `DateRangePicker` reused in single-date mode), and attaching
+ * either an existing place or a brand-new one created inline (`newPlace` on the create-expense
+ * request, mirrored by trip-service's own place-from-expense flow).
+ *
+ * On mount, loads the trip's members (to populate "người trả"/participants) and places (for the
+ * "gắn địa điểm" picker) — a failure surfaces as the same inline `ErrorText` used for validation
+ * errors, rather than leaving the form silently missing its member/place lists.
+ */
 export default function ExpenseFormScreen({ route, navigation }: Props) {
   const { tripId, defaultCurrency } = route.params;
   const [members, setMembers] = useState<TripMember[]>([]);
@@ -51,12 +63,22 @@ export default function ExpenseFormScreen({ route, navigation }: Props) {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    tripApi.listTripMembers(tripId).then((m) => {
-      setMembers(m);
-      if (m.length > 0) setPaidBy(m[0].userId);
-      setParticipants(new Set(m.map((x) => x.userId)));
-    });
-    placeApi.listPlaces(tripId).then(setPlaces);
+    // Both calls were previously unguarded .then()s: a network failure here left an unhandled
+    // promise rejection and a permanently empty member/place list with no explanation to the user
+    // (found during the Part-1 coding-principles audit, 2026-09-08) — now surfaced through the
+    // same `error`/`ErrorText` slot the submit handler already uses.
+    tripApi
+      .listTripMembers(tripId)
+      .then((m) => {
+        setMembers(m);
+        if (m.length > 0) setPaidBy(m[0].userId);
+        setParticipants(new Set(m.map((x) => x.userId)));
+      })
+      .catch((e) => setError(extractErrorMessage(e, "Không thể tải danh sách thành viên")));
+    placeApi
+      .listPlaces(tripId)
+      .then(setPlaces)
+      .catch((e) => setError(extractErrorMessage(e, "Không thể tải danh sách địa điểm")));
   }, [tripId]);
 
   function toggleParticipant(userId: number) {

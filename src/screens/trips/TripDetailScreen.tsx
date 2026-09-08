@@ -13,6 +13,12 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<TripsStackParamList, "TripDetail">;
 
+/**
+ * Trip hub screen (`TripsStackParamList.TripDetail`, opened by tapping a trip on `TripListScreen`
+ * or immediately after creating one). Shows the trip's name/dates/currency, four navigation cards
+ * to Expenses/Places/Settlement/Notes, and embeds `TripMemberPicker` for viewing/adding members
+ * inline (no separate members screen).
+ */
 export default function TripDetailScreen({ route, navigation }: Props) {
   const { tripId } = route.params;
   const [trip, setTrip] = useState<Trip | null>(null);

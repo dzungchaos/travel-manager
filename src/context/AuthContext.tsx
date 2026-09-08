@@ -6,17 +6,55 @@ import { clearTokens, getRefreshToken, setAccessToken, setRefreshToken } from ".
 import type { UserProfile } from "../api/userApi";
 
 interface AuthContextValue {
+  /** The signed-in user's profile, or `null` when signed out. */
   user: UserProfile | null;
+  /** `Boolean(user)` — kept as a separate field so consumers don't have to repeat that check. */
   isAuthenticated: boolean;
+  /** True only until the initial bootstrap (silent-refresh from persisted refresh token) settles. */
   isLoading: boolean;
+  /** Logs in via `authApi.login`, stores the returned tokens, fetches and stores the profile.
+   * Throws on invalid credentials/network failure — callers (e.g. `LoginScreen`) catch and show a
+   * message via `extractErrorMessage`. */
   login: (input: { phoneNumber: string; password: string }) => Promise<UserProfile>;
+  /** Same shape as {@link login} but via `authApi.register` — used by `RegisterScreen`. */
   register: (input: { phoneNumber: string; password: string; displayName: string }) => Promise<UserProfile>;
+  /** Revokes the refresh token server-side (best-effort — a failure here, e.g. offline, is
+   * swallowed) and always clears the local session regardless. Used by `ProfileScreen`'s
+   * "Đăng xuất" button. */
   logout: () => Promise<void>;
+  /** Re-fetches `user` from the server and updates state. Used by `ProfileScreen` after saving a
+   * profile edit, so the displayed name/avatar reflect what the server actually persisted. */
   refreshProfile: () => Promise<UserProfile>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Owns the app's session state — the signed-in `user` profile, `isAuthenticated`/`isLoading`, and
+ * the login/register/logout/refreshProfile actions. Mounted once near the root of `App.tsx`
+ * (outside `FinanceProvider`, since finance data is per-account and needs auth settled first).
+ * Consume it via the `useAuth` hook (`src/hooks/useAuth.ts`), not this context directly.
+ *
+ * **State managed:** `user` (null when signed out), `isAuthenticated` (derived from `user`),
+ * `isLoading` (true only during the initial bootstrap below, so `AppNavigator` can avoid flashing
+ * the auth stack before a persisted session has had a chance to restore).
+ *
+ * **Bootstrap on mount:** the access token lives in memory only (see `api/tokenStore.ts`), so an
+ * app restart loses it — this provider restores the session from the persisted refresh token (if
+ * any) via `refreshTokens()` + `userApi.getMyProfile()`, going through the same shared in-flight
+ * promise every other refresh path uses (see `axiosClient.ts`) rather than calling
+ * `authApi.refresh()` itself.
+ *
+ * **Cleanup:** an `isMountedRef` guards every `setState` after an async call, since login/register/
+ * bootstrap can outlive a fast unmount; the module-level `onAuthFailure` callback registered with
+ * `axiosClient` is explicitly detached on unmount (`setOnAuthFailure(null)`) so that singleton
+ * never holds a closure over a dead provider.
+ *
+ * **This is core, not a feature.** Per mobile-app/CLAUDE.md §6.1, this file must never import from
+ * `src/features/**`. A feature that needs to react to logout (e.g. the finance feature wiping its
+ * local database) watches `isAuthenticated` itself via `useAuth` instead of this provider calling
+ * into it — see `FinanceProvider` for that pattern.
+ */
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   // True until the initial silent-refresh bootstrap (below) settles, so navigation can
@@ -138,6 +176,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** Reads {@link AuthContext}; throws if called outside an `AuthProvider`. Prefer the `useAuth`
+ * alias from `src/hooks/useAuth.ts` at call sites — both resolve to this same function. */
 export function useAuthContext(): AuthContextValue {
   const context = useContext(AuthContext);
   if (!context) {

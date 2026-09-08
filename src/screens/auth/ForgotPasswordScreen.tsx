@@ -9,6 +9,13 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "ForgotPassword">;
 
+/**
+ * Forgot-password screen (`AuthStackParamList.ForgotPassword`, reached from `LoginScreen`). There
+ * is no OTP/email flow (mobile-app/CLAUDE.md §5) — submitting a phone number via
+ * `authApi.forgotPassword` just queues an admin notification over Telegram
+ * (docs/ARCHITECTURE.md §5); this screen switches to a static "request sent, wait for the admin"
+ * message afterwards rather than navigating away, since there is nothing further to fill in here.
+ */
 export default function ForgotPasswordScreen({ navigation }: Props) {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [error, setError] = useState<string | null>(null);

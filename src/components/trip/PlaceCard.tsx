@@ -5,6 +5,11 @@ import type { Place } from "../../api/placeApi";
 import { formatDateTime } from "../../utils/dateFormatter";
 import { useAppTheme } from "../../theme";
 
+/**
+ * One row of `PlaceListScreen`'s list — name, note, "Thủ công"/"Từ khoản chi" origin chip, and
+ * creation time. Tapping the whole card opens `place.googleMapsUrl` via `Linking.openURL` (side
+ * effect), falling back to an `Alert` if the URL can't be handled (e.g. malformed).
+ */
 export default function PlaceCard({ place }: { place: Place }) {
   // Colours come from the theme rather than literals so the card stays readable in Night Mode —
   // the previous hardcoded blue link and #999 grey both disappeared against a dark surface.

@@ -12,6 +12,13 @@ type Props = NativeStackScreenProps<TripsStackParamList, "CreateTrip">;
 
 const CURRENCIES = ["VND", "USD", "EUR", "THB", "JPY", "KRW", "SGD"];
 
+/**
+ * Trip-creation form (`TripsStackParamList.CreateTrip`, opened from `TripListScreen`'s FAB).
+ * Defaults the date range to today through 3 days out and currency to VND. On submit, calls
+ * `tripApi.createTrip` (the server adds the caller as the first member automatically) and
+ * `navigation.replace`s straight into that trip's `TripDetailScreen` — `replace`, not `navigate`,
+ * so the back gesture returns to the trip list rather than back to this now-submitted form.
+ */
 export default function CreateTripScreen({ navigation }: Props) {
   const [name, setName] = useState("");
   const today = new Date();

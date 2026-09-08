@@ -13,6 +13,15 @@ import { useAppTheme } from "../../../theme";
 import { formatCurrency } from "../../../utils/currencyFormatter";
 import type { TransactionKind } from "../types";
 
+/**
+ * Statistics screen (`FinanceStackParamList.Statistics`, opened from the chart-donut icon in
+ * `TransactionListScreen`'s header). Per-currency income/expense/net totals plus a ranked
+ * category breakdown (`CategoryBreakdownChart`) for one month at a time (month navigated via the
+ * ‹ › arrows, future months disabled). Computed locally with `summarise()` from the same
+ * `useFinance()` rows `TransactionListScreen` shows — deliberately not calling finance-service's
+ * equivalent `/summary` endpoint, so the two screens can never disagree and both work offline
+ * (docs/ARCHITECTURE.md §16.3 — the web client, not being offline-first, does call the server one).
+ */
 export default function StatisticsScreen() {
   const { transactions, categories, reload } = useFinance();
   const { colors } = useAppTheme();

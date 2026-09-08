@@ -1,9 +1,11 @@
+/** Screens reachable while signed out — see `AuthNavigator`. */
 export type AuthStackParamList = {
   Login: undefined;
   Register: undefined;
   ForgotPassword: undefined;
 };
 
+/** Screens under the "Chuyến đi" tab — see `MainNavigator`'s `TripsNavigator`. */
 export type TripsStackParamList = {
   TripList: undefined;
   CreateTrip: undefined;
@@ -26,11 +28,13 @@ export type FinanceStackParamList = {
   CategoryManager: undefined;
 };
 
+/** Screens under the "Hồ sơ" tab — see `MainNavigator`'s `ProfileNavigator`. */
 export type ProfileStackParamList = {
   Profile: undefined;
   ChangePassword: undefined;
 };
 
+/** The 4 bottom tabs of the signed-in app — see `MainNavigator`. */
 export type MainTabParamList = {
   TripsTab: undefined;
   FinanceTab: undefined;

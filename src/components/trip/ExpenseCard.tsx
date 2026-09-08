@@ -11,7 +11,10 @@ import { categoryLabel } from "../../utils/expenseCategories";
 
 interface Props {
   expense: Expense;
+  /** Trip members, used to resolve `paidBy`/split user ids to display names. Falls back to
+   * `#userId` if a match isn't found (e.g. list still loading). */
   members: TripMember[];
+  /** Trip places, used to resolve `expense.placeId` to a name when set. */
   places: Place[];
 }
 
@@ -19,6 +22,11 @@ function memberName(members: TripMember[], userId: number) {
   return members.find((m) => m.userId === userId)?.displayName ?? `#${userId}`;
 }
 
+/**
+ * One row of `ExpenseListScreen`'s list — title, category chip, amount + payer, spent-at time,
+ * linked place (if any), and the per-member split breakdown. Purely presentational, no side
+ * effects or navigation of its own.
+ */
 export default function ExpenseCard({ expense, members, places }: Props) {
   const place = expense.placeId ? places.find((p) => p.id === expense.placeId) : undefined;
 

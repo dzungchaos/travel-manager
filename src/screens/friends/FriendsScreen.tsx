@@ -9,8 +9,19 @@ import type { Friend } from "../../api/friendApi";
 import type { PublicUser } from "../../api/userApi";
 import { extractErrorMessage } from "../../utils/errorMessage";
 import LoadingSpinner from "../../components/common/LoadingSpinner";
+import { useAppTheme } from "../../theme";
 
+/**
+ * Friends tab (bottom tab "Bạn bè"). Renders two segmented lists — accepted friends and pending
+ * requests — and a FAB-triggered modal for sending a new request by phone number ("search, then
+ * confirm the name before sending" per mobile-app/README.md, distinct from `TripMemberPicker`'s
+ * by-name search among existing friends).
+ *
+ * Side effects: loads both lists on mount via `friendApi`; every mutating action (accept/reject/
+ * unfriend/send request) re-fetches both lists afterwards so the two tabs' counts stay correct.
+ */
 export default function FriendsScreen() {
+  const { colors } = useAppTheme();
   const [tab, setTab] = useState<"friends" | "requests">("friends");
   const [friends, setFriends] = useState<Friend[]>([]);
   const [pendingRequests, setPendingRequests] = useState<Friend[]>([]);
@@ -166,7 +177,11 @@ export default function FriendsScreen() {
       <FAB icon="account-plus" style={styles.fab} onPress={openModal} label="Gửi lời mời" />
 
       <Portal>
-        <Modal visible={modalVisible} onDismiss={() => setModalVisible(false)} contentContainerStyle={styles.modal}>
+        <Modal
+          visible={modalVisible}
+          onDismiss={() => setModalVisible(false)}
+          contentContainerStyle={[styles.modal, { backgroundColor: colors.surface }]}
+        >
           <Text variant="titleMedium" style={styles.modalTitle}>
             Gửi lời mời kết bạn
           </Text>
@@ -216,7 +231,9 @@ const styles = StyleSheet.create({
   segmented: { margin: 16 },
   row: { flexDirection: "row" },
   fab: { position: "absolute", right: 16, bottom: 16 },
-  modal: { backgroundColor: "white", margin: 24, padding: 20, borderRadius: 8 },
+  // backgroundColor comes from the theme at the call site (colors.surface) — not hardcoded here —
+  // so the modal stays readable in Night Mode instead of showing a white box on a dark screen.
+  modal: { margin: 24, padding: 20, borderRadius: 8 },
   modalTitle: { marginBottom: 4 },
   modalSubtitle: { marginBottom: 12 },
   searchButton: { marginTop: 8 },

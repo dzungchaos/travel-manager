@@ -7,11 +7,25 @@ import DateTimePicker, {
 } from "@react-native-community/datetimepicker";
 
 interface Props {
+  /** `[from, to]` as ISO strings (date-only when `showTime` is false), either end `undefined` for
+   * "not set". Also (ab)used as a single date/time field by passing the same value/setter for both
+   * slots — see `ExpenseFormScreen`'s `spentAt` picker and `CreateTripScreen`'s date-only usage. */
   value: [string | undefined, string | undefined];
   onChange: (value: [string | undefined, string | undefined]) => void;
+  /** Whether to also pick a time of day (chains a time dialog after the date dialog on Android —
+   * see the Android-specific comment below); defaults to date-only. */
   showTime?: boolean;
 }
 
+/**
+ * Two side-by-side "Từ"/"Đến" buttons that open a native date (and optionally time) picker.
+ * Used by every screen with a date filter or a date field: `TripListScreen`, `CreateTripScreen`,
+ * `ExpenseFilterBar`, `PlaceFilterBar`, and `ExpenseFormScreen`'s `spentAt`.
+ *
+ * Side effect: on Android, opens the OS date/time dialog imperatively via `DateTimePickerAndroid`;
+ * on iOS, mounts the declarative `<DateTimePicker>` only while a picker is open. See the platform
+ * branch below for why these two paths differ (`mode="datetime"` is iOS-only).
+ */
 export default function DateRangePicker({ value, onChange, showTime = false }: Props) {
   // Only used on iOS — Android drives its dialogs imperatively below, never mounts this.
   const [iosPickerTarget, setIosPickerTarget] = useState<"from" | "to" | null>(null);

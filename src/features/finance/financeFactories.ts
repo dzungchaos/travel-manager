@@ -22,6 +22,8 @@ function newId(): string {
   return Crypto.randomUUID();
 }
 
+/** Builds a brand-new transaction row (fresh client-generated `id`, `pendingSync: true`), ready to
+ * pass to `storage/financeLocalStore.ts`'s `saveTransaction`. Called by `FinanceContext.createTransaction`. */
 export function newTransaction(input: TransactionInput): FinanceTransaction {
   const now = new Date().toISOString();
   return {
@@ -39,6 +41,9 @@ export function newTransaction(input: TransactionInput): FinanceTransaction {
   };
 }
 
+/** Applies an edit to an existing transaction, preserving its `id` (so the server updates the same
+ * row rather than seeing a new one) while bumping `clientUpdatedAt` and re-flagging `pendingSync`.
+ * Called by `FinanceContext.editTransaction`. */
 export function updatedTransaction(
   existing: FinanceTransaction,
   input: TransactionInput
@@ -56,6 +61,8 @@ export function updatedTransaction(
   };
 }
 
+/** Builds a brand-new category row, same identity/pending rules as {@link newTransaction}. Called
+ * by `CategoryManagerScreen` when creating (as opposed to editing) a category. */
 export function newCategory(input: {
   name: string;
   kind: TransactionKind;

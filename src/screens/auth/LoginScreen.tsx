@@ -9,6 +9,13 @@ import { extractErrorMessage } from "../../utils/errorMessage";
 
 type Props = NativeStackScreenProps<AuthStackParamList, "Login">;
 
+/**
+ * Sign-in screen (`AuthStackParamList.Login`), the initial route of `AuthNavigator` for a signed-
+ * out user. Validates both fields are non-empty client-side, then calls `useAuth().login`; a
+ * successful login flips `AuthContext`'s `isAuthenticated` and `AppNavigator` switches to
+ * `MainNavigator` on its own — this screen does not navigate away itself. Links to Register and
+ * ForgotPassword.
+ */
 export default function LoginScreen({ navigation }: Props) {
   const { login } = useAuth();
   const [phoneNumber, setPhoneNumber] = useState("");

@@ -45,6 +45,175 @@ npm run typecheck   # tsc --noEmit
 npm run test        # Jest (jest-expo preset) + React Native Testing Library
 ```
 
+## Luồng nghiệp vụ chính
+
+Sơ đồ dưới đây mô tả **luồng chạy thật trong code** (không phải spec lý thuyết) theo mẫu màn hình →
+hành động người dùng → gọi API/DB local → cập nhật state → render lại UI, cùng phong cách Mermaid
+với `docs/ARCHITECTURE.md` (xem tài liệu đó để biết luồng phía backend — service/DB nào xử lý từng
+bước). Bốn luồng dưới đây là các luồng quan trọng nhất của app; luồng CRUD đơn giản (Bạn bè, Ghi
+chú, Địa điểm) không có sơ đồ riêng vì chỉ là gọi API rồi `reload()` theo đúng khuôn mẫu ở luồng 2.
+
+### 1. Đăng nhập + khôi phục phiên (silent-refresh)
+
+Có 2 cách một phiên đăng nhập bắt đầu: người dùng bấm "Đăng nhập" trên `LoginScreen`, hoặc app mở
+lại sau khi bị kill và tự khôi phục phiên cũ từ refresh token đã lưu (`AuthContext`'s bootstrap
+effect — access token chỉ sống trong bộ nhớ nên mất theo mỗi lần kill app).
+
+```mermaid
+sequenceDiagram
+    participant U as Người dùng
+    participant LS as LoginScreen
+    participant AC as AuthContext
+    participant API as authApi / axiosClient
+    participant TS as tokenStore / secureStorage
+    participant NAV as AppNavigator
+
+    rect rgb(235, 245, 230)
+    Note over AC,NAV: Khởi động app — silent-refresh bootstrap (useEffect chạy 1 lần khi mount)
+    AC->>TS: getRefreshToken() (đọc expo-secure-store)
+    alt Có refresh token đã lưu
+        AC->>API: refreshTokens() → POST /auth/refresh
+        API-->>AC: accessToken + refreshToken mới
+        AC->>API: userApi.getMyProfile()
+        API-->>AC: UserProfile
+        AC->>AC: setUser(profile), setIsLoading(false)
+    else Không có / hết hạn
+        AC->>TS: clearTokens()
+        AC->>AC: setIsLoading(false) — user vẫn null
+    end
+    NAV->>NAV: isLoading false → render AuthNavigator (chưa đăng nhập) hoặc MainNavigator
+    end
+
+    rect rgb(230, 240, 250)
+    Note over U,NAV: Đăng nhập thủ công
+    U->>LS: nhập SĐT + mật khẩu, bấm "Đăng nhập"
+    LS->>LS: validate rỗng (client-side) — dừng nếu thiếu, không gọi API
+    LS->>AC: login({ phoneNumber, password })
+    AC->>API: authApi.login() → POST /auth/login
+    API-->>AC: accessToken + refreshToken
+    AC->>TS: setAccessToken() (memory) + setRefreshToken() (secure-store)
+    AC->>API: userApi.getMyProfile()
+    API-->>AC: UserProfile
+    AC->>AC: setUser(profile) → isAuthenticated = true
+    AC-->>LS: resolve (không tự navigate)
+    NAV->>NAV: useAuth().isAuthenticated đổi true → re-render, chuyển từ AuthNavigator sang MainNavigator
+    end
+```
+
+Điểm quan trọng: `LoginScreen` không tự điều hướng sau khi đăng nhập — nó chỉ gọi `login()` rồi để
+lỗi văng ra `catch`. `AppNavigator` là nơi duy nhất quyết định `AuthNavigator` hay `MainNavigator`
+dựa trên `isAuthenticated`, nên mọi cách phiên có thể bắt đầu (đăng nhập, đăng ký, silent-refresh)
+đều dẫn tới cùng 1 điểm chuyển màn hình.
+
+### 2. Tạo chuyến đi + thêm khoản chi
+
+```mermaid
+flowchart TD
+    A["TripListScreen<br/>bấm FAB 'Tạo chuyến đi'"] --> B["CreateTripScreen<br/>nhập tên, ngày, tiền tệ"]
+    B -->|"submit"| C["tripApi.createTrip()<br/>POST /trips"]
+    C --> D["navigation.replace('TripDetail')<br/>(replace, không phải navigate —<br/>back gesture về TripList)"]
+    D --> E["TripDetailScreen<br/>useEffect: getTrip() + listTripMembers()"]
+    E --> F["setTrip / setMembers<br/>→ render 4 card điều hướng<br/>+ TripMemberPicker"]
+    F -->|"bấm card 'Chi tiêu'"| G["ExpenseListScreen<br/>useExpenses(tripId, filter)"]
+    G --> H["bấm FAB 'Thêm khoản chi'"]
+    H --> I["ExpenseFormScreen<br/>useEffect: listTripMembers() + listPlaces()"]
+    I --> J["Nhập tên, số tiền, người trả,<br/>cách chia (đều/tùy chỉnh),<br/>gắn địa điểm (tùy chọn)"]
+    J -->|"submit"| K["expenseApi.createExpense()<br/>POST /trips/{id}/expenses"]
+    K --> L["navigation.goBack()"]
+    L --> M["ExpenseListScreen regains focus<br/>navigation.addListener('focus', reload)"]
+    M --> N["useExpenses.reload()<br/>GET /trips/{id}/expenses"]
+    N --> O["setExpenses → FlatList render lại<br/>với khoản chi vừa thêm"]
+```
+
+`useExpenses`/`useTrips` tự bảo vệ khỏi race condition: nếu người dùng đổi filter (gõ tìm kiếm, đổi
+category) nhanh hơn tốc độ trả lời của mạng, một request cũ trả lời trễ sẽ **không** ghi đè kết quả
+của request mới hơn (guard bằng request-id, xem `src/hooks/useTrips.ts`/`useExpenses.ts`).
+
+### 3. Xác nhận đã trả nợ (settlement payment confirmation, 2026-09-08)
+
+```mermaid
+sequenceDiagram
+    participant U as Người dùng (chủ nợ)
+    participant SS as SettlementScreen
+    participant API as tripApi
+
+    SS->>API: getSettlement(tripId) — GET /trips/{id}/settlement
+    API-->>SS: { currency, transactions[] }
+    SS->>SS: setSettlement() → render danh sách,<br/>lọc owedToMe = transactions where toUserId === user.id
+
+    alt Xác nhận từng khoản
+        U->>SS: bấm "Đã nhận" trên 1 dòng
+        SS->>SS: setConfirmingKey(fromUserId) — disable mọi nút khác
+        SS->>API: confirmSettlementPayment(tripId, fromUserId)<br/>POST /settlement/payments {fromUserId}
+    else Xác nhận tất cả (khi có > 1 khoản owed)
+        U->>SS: bấm "Xác nhận đã nhận tất cả"
+        SS->>API: confirmSettlementPayment(tripId) — không truyền fromUserId<br/>(server hiểu là "toàn bộ khoản nợ người gọi")
+    end
+
+    API-->>SS: Settlement mới (đã tính lại toàn bộ, không phải patch)
+    SS->>SS: setSettlement(updated) → FlatList render lại<br/>danh sách nợ còn lại
+    SS->>SS: setConfirmingKey(null) — mở khoá nút bấm
+```
+
+Chi tiết quan trọng cho người đọc code: phản hồi của `confirmSettlementPayment` là kết quả **tính
+lại từ đầu** (netting lại toàn bộ công nợ sau khi trừ khoản đã xác nhận), không phải một bản vá cục
+bộ — vì thuật toán ghép cặp nợ không ổn định giữa các lần tính (xem `docs/ARCHITECTURE.md` §8), nên
+`SettlementScreen` luôn thay `settlement` bằng toàn bộ response mới thay vì tự suy luận cần xoá dòng
+nào khỏi danh sách cũ. Chỉ chủ nợ (`toUserId === user.id`) mới thấy nút "Đã nhận" — và server cũng
+tự lấy `toUserId` từ JWT, không nhận từ client, nên không có tầng phân quyền riêng nào cần kiểm tra
+thêm ở đây.
+
+### 4. Chi tiêu cá nhân offline-first (luồng quan trọng nhất)
+
+Khác 3 luồng trên, mọi thao tác ở đây ghi vào **SQLite cục bộ trước**, không bao giờ chờ mạng — UI
+cập nhật ngay, đồng bộ chạy nền sau. Xem `docs/ARCHITECTURE.md` §16 cho luồng phía server.
+
+```mermaid
+flowchart TD
+    subgraph Ghi["Ghi 1 giao dịch (hoạt động y hệt có mạng hay không)"]
+        A["TransactionFormScreen<br/>nhập số tiền, danh mục, ghi chú, submit"] --> B["FinanceContext.createTransaction(input)"]
+        B --> C["financeFactories.newTransaction()<br/>sinh UUID + clientUpdatedAt + pendingSync=true"]
+        C --> D["financeLocalStore.saveTransaction()<br/>INSERT/UPDATE vào SQLite 'money_transaction'"]
+        D --> E["FinanceContext.reload()<br/>đọc lại categories/transactions/pendingCount từ SQLite"]
+        E --> F["setTransactions / setPendingCount<br/>→ TransactionListScreen render lại NGAY LẬP TỨC<br/>(TransactionCard hiện icon ☁ 'chờ đồng bộ')"]
+        F --> G["requestSync() — không await, chạy nền"]
+    end
+
+    subgraph Sync["Đồng bộ nền (financeSyncService.syncNow)"]
+        G --> H{"isOnline === false?"}
+        H -->|"Có (chắc chắn offline)"| Z["Bỏ qua — chờ NetInfo báo có mạng lại"]
+        H -->|"Không (online hoặc chưa rõ)"| I["listPendingChanges() + getLastSyncedAt()<br/>đọc từ SQLite"]
+        I --> J["financeApi.sync()<br/>POST /finance/sync<br/>{lastSyncedAt, categories[], transactions[]}"]
+        J --> K["finance-service: merge last-write-wins<br/>theo clientUpdatedAt, trả về syncedAt<br/>+ toàn bộ thay đổi kể từ lastSyncedAt"]
+        K --> L["applySyncResult() — 1 transaction SQLite duy nhất:<br/>upsert bản ghi server trả về (bỏ qua nếu<br/>local đang pending_sync mới hơn)<br/>+ xoá cờ pending_sync trên bản ghi đã đẩy thành công<br/>+ ghi watermark last_synced_at mới"]
+        L --> M["FinanceContext.reload()"]
+        M --> N["setTransactions / setPendingCount(giảm hoặc về 0)<br/>→ UI render lại: icon ☁ biến mất khỏi<br/>các giao dịch đã đồng bộ xong"]
+    end
+
+    subgraph Trigger["Các sự kiện tự kích hoạt requestSync() (không cần người dùng làm gì)"]
+        T1["NetInfo: offline → online"] -.-> G
+        T2["AppState: quay lại foreground"] -.-> G
+        T3["Kéo để làm mới (RefreshControl)"] -.-> G
+    end
+```
+
+Vài điểm dễ đọc nhầm nếu chỉ nhìn lướt code:
+
+- **`reload()` sau bước 1 (ghi local) và sau bước 2 (đồng bộ) là 2 lần render riêng biệt** — người
+  dùng thấy giao dịch ngay sau khi lưu (với icon "chờ đồng bộ"), rồi thấy icon đó biến mất sau khi
+  `applySyncResult()` xoá cờ `pending_sync` ở một lượt render khác, có thể vài giây sau tuỳ tốc độ
+  mạng. Không có trạng thái "đang lưu" chờ server — điều đó chính là ý nghĩa của offline-first.
+- **`isSyncing`/`isOnline`/`pendingCount`/`lastSyncError`** trong `FinanceContext` chỉ phục vụ
+  `SyncStatusBar` hiển thị thông tin — không có nhánh nào trong luồng ghi dữ liệu ở trên chờ hay
+  kiểm tra các state này trước khi cho phép người dùng thao tác tiếp.
+- Nhiều sự kiện có thể kích hoạt `requestSync()` gần như cùng lúc (vừa mất mạng lại có mạng, vừa
+  kéo làm mới, vừa quay lại foreground) — `financeSyncService.syncNow()` dedupe qua 1 Promise
+  in-flight duy nhất (cùng kỹ thuật với `axiosClient.refreshTokens()`), nên không bao giờ đẩy trùng
+  cùng một lô `pending` hai lần.
+- Đăng xuất (`AuthContext.logout`) không nằm trong luồng trên: `FinanceProvider` tự theo dõi
+  `isAuthenticated` chuyển từ true → false và gọi `clearFinanceDatabase()` xoá sạch SQLite cục bộ,
+  thay vì `AuthContext` gọi ngược vào feature này — xem mobile-app/CLAUDE.md §6.1.
+
 ## Build APK để cài thử trực tiếp (không qua Expo Go)
 
 Managed workflow của Expo vẫn build được APK cài thử cục bộ, không bắt buộc phải dùng dịch vụ cloud (EAS Build, cần tài khoản Expo). Cách làm — sinh code native Android rồi build bằng Gradle local:

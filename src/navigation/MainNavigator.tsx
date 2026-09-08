@@ -28,6 +28,8 @@ const TripsStack = createNativeStackNavigator<TripsStackParamList>();
 const FinanceStack = createNativeStackNavigator<FinanceStackParamList>();
 const ProfileStack = createNativeStackNavigator<ProfileStackParamList>();
 
+/** "Chuyến đi" tab stack: trip list/create/detail plus everything reached from a trip's detail hub
+ * (expenses, places, settlement, notes). */
 function TripsNavigator() {
   return (
     <TripsStack.Navigator>
@@ -48,6 +50,9 @@ function TripsNavigator() {
   );
 }
 
+/** "Chi tiêu" tab stack: the personal-finance feature's own screens (`src/features/finance/`),
+ * wired here rather than in that feature's own directory since only the composition root
+ * (navigation) is allowed to depend on a feature's screens — see mobile-app/CLAUDE.md §6.1. */
 function FinanceNavigator() {
   return (
     <FinanceStack.Navigator>
@@ -81,6 +86,7 @@ function FinanceNavigator() {
   );
 }
 
+/** "Hồ sơ" tab stack: profile view/edit + change-password. */
 function ProfileNavigator() {
   return (
     <ProfileStack.Navigator>
@@ -94,6 +100,17 @@ function ProfileNavigator() {
   );
 }
 
+/**
+ * The signed-in app's 4-tab shell (Chuyến đi / Chi tiêu / Bạn bè / Hồ sơ), mounted by
+ * `AppNavigator` once `useAuth().isAuthenticated` is true. Each tab (except Bạn bè, a single
+ * screen) is its own stack navigator — see {@link TripsNavigator}, {@link FinanceNavigator},
+ * {@link ProfileNavigator}.
+ *
+ * Overrides `tabBarButton` with a `Pressable` carrying an explicit, bounded Android ripple — the
+ * library's default borderless ripple visibly bled into neighbouring tabs on press (reported
+ * 2026-09-08, see mobile-app/CLAUDE.md §6.2); this must stay in place rather than reverting to
+ * default `screenOptions`.
+ */
 export default function MainNavigator() {
   const { colors } = useAppTheme();
 

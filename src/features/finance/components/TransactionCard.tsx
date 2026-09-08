@@ -10,10 +10,20 @@ import type { FinanceCategory, FinanceTransaction } from "../types";
 
 interface TransactionCardProps {
   transaction: FinanceTransaction;
+  /** Resolved from `transaction.categoryId` by the caller (a `Map` lookup, not a per-card fetch);
+   * omitted/undefined renders "Chưa phân loại". */
   category?: FinanceCategory;
+  /** Tap handler — `TransactionListScreen` navigates to `TransactionForm` with this row's id to
+   * edit it. */
   onPress?: () => void;
 }
 
+/**
+ * One row of `TransactionListScreen`'s list — category icon/name, note, timestamp, signed amount
+ * (green for income, red for expense — this app's one deliberate use of colour-as-meaning, see the
+ * comment below), and a small cloud-upload glyph while `transaction.pendingSync` is true (not yet
+ * confirmed synced to the server).
+ */
 export default function TransactionCard({ transaction, category, onPress }: TransactionCardProps) {
   const { colors } = useAppTheme();
   const isIncome = transaction.kind === "INCOME";

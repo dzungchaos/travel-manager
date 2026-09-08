@@ -11,6 +11,12 @@ import { formatDate } from "../../utils/dateFormatter";
 
 type Props = NativeStackScreenProps<TripsStackParamList, "TripList">;
 
+/**
+ * Trip list screen (`TripsStackParamList.TripList`), the "Chuyến đi" tab's landing screen and
+ * initial route of `TripsNavigator`. Filters by name (live search box) and date range
+ * (`DateRangePicker`) via `useTrips`, taps through to `TripDetailScreen`, and links to
+ * `CreateTrip` via its FAB.
+ */
 export default function TripListScreen({ navigation }: Props) {
   const [name, setName] = useState("");
   const [dateRange, setDateRange] = useState<[string | undefined, string | undefined]>([undefined, undefined]);

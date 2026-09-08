@@ -29,6 +29,13 @@ function ThemedApp() {
   );
 }
 
+/**
+ * App root, registered by `index.ts`. Sets up the provider chain in the order each layer needs its
+ * dependency: `SafeAreaProvider` (no dependency) → `ThemeProvider` (needs nothing, produces the
+ * theme objects everything else consumes) → `ThemedApp`, which is where `PaperProvider` (needs the
+ * resolved theme), `AuthProvider` (needs nothing else here), and `FinanceProvider` (needs auth
+ * settled — see the comment inside `ThemedApp`) get mounted.
+ */
 export default function App() {
   return (
     <SafeAreaProvider>
