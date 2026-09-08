@@ -126,3 +126,12 @@ VITE_GATEWAY_BASE_URL=http://localhost:8280
 - Access token lưu trong memory (React Context/module-level, không phải `localStorage`); refresh token lưu ở cookie `httpOnly` do `user-service` set (2026-08-23) — không lưu token nào vào `localStorage`. Xem `README.md` mục "Bảo mật token" và `docs/ARCHITECTURE.md` §15.
 - Responsive: test tối thiểu ở 2 breakpoint (mobile ~375px, desktop ~1280px).
 - Không hardcode `GATEWAY_BASE_URL`, luôn đọc từ biến môi trường Vite (`import.meta.env.VITE_GATEWAY_BASE_URL`).
+
+## 7. Night Mode & màu chủ đạo (bổ sung 2026-09-08)
+
+- **Không hardcode màu** (`style={{ color: "#999" }}`, `background: "#fff"`...) — các giá trị cố định kiểu này *nhìn có vẻ đúng* ở light mode nhưng vô hình/sai lệch hoàn toàn ở dark mode (đã rà và sửa nhiều chỗ tồn đọng khi thêm Night Mode lần này: `Header.jsx`, `FinancePage.jsx`, `ExpenseList.jsx`, `PlaceList.jsx`, `TripMemberPicker.jsx`, `CategoryBreakdownChart.jsx`). Luôn dùng:
+  - `<Typography.Text type="secondary">` cho chữ mờ/phụ, thay vì `style={{color:"#999"}}`.
+  - `theme.useToken()` của antd (`token.colorPrimary`, `token.colorSuccess`, `token.colorError`, `token.colorBgContainer`, `token.colorFillSecondary`...) khi cần màu trong `style` inline — token này tự đổi giá trị theo `algorithm` đang active, không cần code if/else light-dark thủ công.
+- **Cơ chế Night Mode**: `src/context/ThemeContext.jsx` giữ state `mode` (`"light" | "dark"`), mặc định đọc `prefers-color-scheme` hệ thống nếu chưa có lựa chọn lưu ở `localStorage` (key `themeMode`). `App.jsx` map `mode` sang `theme.darkAlgorithm`/`theme.defaultAlgorithm` của antd qua `ConfigProvider`. Nút bật/tắt (icon mặt trời/mặt trăng) đặt ở `Header.jsx`.
+- **Vì sao không chỉ dùng CSS `prefers-color-scheme`**: cần nút bật/tắt thủ công (không phải mọi trình duyệt/OS đều báo đúng ý người dùng), nên `ThemeContext` là nguồn sự thật duy nhất — `<html data-theme="...">` được set song song để `global.css` (phần ngoài antd, ví dụ nền `<body>`) cũng đổi theo cùng 1 state, tránh 2 cơ chế theme lệch nhau.
+- **Màu chủ đạo "xanh cốm"**: `#6E9B4E` (light) / `#9ACB74` (dark), khai báo tại `App.jsx` (hằng `COM_GREEN`) và truyền vào `ConfigProvider`'s `theme.token.colorPrimary`. Cùng seed màu với `mobile-app/src/theme/palette.ts` để 2 nền tảng đồng nhất thương hiệu — đổi màu chủ đạo thì sửa cả 2 nơi.

@@ -172,7 +172,7 @@ export default function TripDetailPage() {
     {
       key: "settlement",
       label: "Công nợ",
-      children: <SettlementSummary settlement={settlement} />,
+      children: <SettlementSummary tripId={tripId} settlement={settlement} onUpdated={setSettlement} />,
     },
   ];
 

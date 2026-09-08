@@ -30,6 +30,17 @@ export function getSettlement(tripId) {
   return axiosClient.get(`/api/v1/trips/${tripId}/settlement`).then((res) => res.data);
 }
 
+/**
+ * Confirms a payment received by the current user. `fromUserId` omitted confirms every
+ * debt currently owed to the current user in this trip. Only the creditor may confirm —
+ * enforced server-side from the JWT, never from a client-supplied user id.
+ */
+export function confirmSettlementPayment(tripId, fromUserId) {
+  return axiosClient
+    .post(`/api/v1/trips/${tripId}/settlement/payments`, fromUserId ? { fromUserId } : {})
+    .then((res) => res.data);
+}
+
 export function listTripNotes(tripId) {
   return axiosClient.get(`/api/v1/trips/${tripId}/notes`).then((res) => res.data);
 }

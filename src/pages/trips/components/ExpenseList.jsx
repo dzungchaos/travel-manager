@@ -36,7 +36,7 @@ export default function ExpenseList({ expenses, members, places }) {
                   {formatDateTime(expense.spentAt)}
                 </div>
                 {expense.placeId && <div>Địa điểm: {placeName(places, expense.placeId) ?? `#${expense.placeId}`}</div>}
-                <div style={{ color: "#999" }}>
+                <div>
                   Chia:{" "}
                   {expense.splits
                     .map((s) => `${memberName(members, s.userId)} (${formatCurrency(s.amount, expense.currency)})`)

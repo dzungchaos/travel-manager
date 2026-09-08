@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, Card, Col, Row, Space, Statistic, Tabs, Typography, message } from "antd";
+import { Button, Card, Col, Row, Space, Statistic, Tabs, Typography, message, theme } from "antd";
 import { LeftOutlined, PlusOutlined, RightOutlined, SettingOutlined } from "@ant-design/icons";
 import { useFinanceCategories } from "../../hooks/useFinanceCategories";
 import { useFinanceTransactions } from "../../hooks/useFinanceTransactions";
@@ -14,6 +14,7 @@ import CategoryManagerDrawer from "./components/CategoryManagerDrawer";
 import CategoryBreakdownChart from "./components/CategoryBreakdownChart";
 
 export default function FinancePage() {
+  const { token } = theme.useToken();
   const [monthOffset, setMonthOffset] = useState(0);
   const range = useMemo(() => monthRange(monthOffset), [monthOffset]);
 
@@ -96,16 +97,16 @@ export default function FinancePage() {
               <Col xs={24} sm={8} key={total.currency}>
                 <Row gutter={8}>
                   <Col span={8}>
-                    <Statistic title={`Thu (${total.currency})`} value={total.income} styles={{ content: { color: "#3f8600", fontSize: 16 } }} />
+                    <Statistic title={`Thu (${total.currency})`} value={total.income} styles={{ content: { color: token.colorSuccess, fontSize: 16 } }} />
                   </Col>
                   <Col span={8}>
-                    <Statistic title="Chi" value={total.expense} styles={{ content: { color: "#cf1322", fontSize: 16 } }} />
+                    <Statistic title="Chi" value={total.expense} styles={{ content: { color: token.colorError, fontSize: 16 } }} />
                   </Col>
                   <Col span={8}>
                     <Statistic
                       title="Còn lại"
                       value={total.net}
-                      styles={{ content: { color: total.net >= 0 ? "#3f8600" : "#cf1322", fontSize: 16 } }}
+                      styles={{ content: { color: total.net >= 0 ? token.colorSuccess : token.colorError, fontSize: 16 } }}
                     />
                   </Col>
                 </Row>

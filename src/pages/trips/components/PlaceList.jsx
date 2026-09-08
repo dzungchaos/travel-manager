@@ -21,7 +21,7 @@ export default function PlaceList({ places }) {
             description={
               <>
                 {place.note && <div>{place.note}</div>}
-                <div style={{ color: "#999" }}>
+                <div>
                   <Tag>{place.createdFrom === "EXPENSE" ? "Từ khoản chi" : "Thủ công"}</Tag>
                   {formatDateTime(place.createdAt)}
                 </div>

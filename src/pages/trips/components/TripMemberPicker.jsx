@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Avatar, Button, Empty, Input, List, message } from "antd";
+import { Avatar, Button, Empty, Input, List, Typography, message } from "antd";
 import { UserOutlined } from "@ant-design/icons";
 import * as friendApi from "../../../api/friendApi";
 import * as tripApi from "../../../api/tripApi";
@@ -60,7 +60,7 @@ export default function TripMemberPicker({ tripId, members, onMemberAdded }) {
               <List.Item
                 actions={[
                   memberUserIds.has(friend.userId) ? (
-                    <span key="added" style={{ color: "#999" }}>Đã là thành viên</span>
+                    <Typography.Text key="added" type="secondary">Đã là thành viên</Typography.Text>
                   ) : (
                     <Button
                       key="add"

@@ -1,13 +1,16 @@
-import { Avatar, Dropdown, Layout, Typography } from "antd";
-import { LogoutOutlined, UserOutlined } from "@ant-design/icons";
+import { Avatar, Button, Dropdown, Layout, Typography, theme } from "antd";
+import { LogoutOutlined, MoonOutlined, SunOutlined, UserOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
+import { useThemeMode } from "../../context/ThemeContext";
 
 const { Header: AntHeader } = Layout;
 
 export default function Header() {
   const { user, logout } = useAuth();
+  const { isDark, toggleMode } = useThemeMode();
   const navigate = useNavigate();
+  const { token } = theme.useToken();
 
   const menuItems = [
     { key: "profile", icon: <UserOutlined />, label: "Hồ sơ cá nhân" },
@@ -29,20 +32,29 @@ export default function Header() {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        background: "#fff",
+        background: token.colorBgContainer,
         padding: "0 16px",
-        borderBottom: "1px solid #f0f0f0",
+        borderBottom: `1px solid ${token.colorBorderSecondary}`,
       }}
     >
       <Typography.Title level={4} style={{ margin: 0 }}>
         Travel Manager
       </Typography.Title>
-      <Dropdown menu={{ items: menuItems, onClick: handleMenuClick }} placement="bottomRight">
-        <span style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
-          <Avatar src={user?.avatarUrl} icon={<UserOutlined />} />
-          <span>{user?.displayName}</span>
-        </span>
-      </Dropdown>
+      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+        <Button
+          type="text"
+          shape="circle"
+          aria-label={isDark ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}
+          icon={isDark ? <SunOutlined /> : <MoonOutlined />}
+          onClick={toggleMode}
+        />
+        <Dropdown menu={{ items: menuItems, onClick: handleMenuClick }} placement="bottomRight">
+          <span style={{ cursor: "pointer", display: "flex", alignItems: "center", gap: 8 }}>
+            <Avatar src={user?.avatarUrl} icon={<UserOutlined />} />
+            <span>{user?.displayName}</span>
+          </span>
+        </Dropdown>
+      </div>
     </AntHeader>
   );
 }
