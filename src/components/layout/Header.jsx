@@ -3,6 +3,7 @@ import { LogoutOutlined, MoonOutlined, SunOutlined, UserOutlined } from "@ant-de
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useThemeMode } from "../../context/ThemeContext";
+import { BRAND_SURFACE_DARK, BRAND_SURFACE_LIGHT } from "../../theme/brandColors";
 
 const { Header: AntHeader } = Layout;
 
@@ -32,7 +33,7 @@ export default function Header() {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        background: token.colorBgContainer,
+        background: isDark ? BRAND_SURFACE_DARK : BRAND_SURFACE_LIGHT,
         padding: "0 16px",
         borderBottom: `1px solid ${token.colorBorderSecondary}`,
       }}

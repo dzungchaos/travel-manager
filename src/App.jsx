@@ -3,10 +3,7 @@ import viVN from "antd/locale/vi_VN";
 import { AuthProvider } from "./context/AuthContext";
 import { ThemeProvider, useThemeMode } from "./context/ThemeContext";
 import AppRouter from "./router/AppRouter";
-
-// "Xanh cốm" (young-rice green) as the app's primary brand colour — kept in sync with the
-// same seed used by mobile-app/src/theme/palette.ts so both platforms read as one brand.
-const COM_GREEN = "#6E9B4E";
+import { CANVAS_DARK, CANVAS_LIGHT, PRIMARY_DARK, PRIMARY_LIGHT } from "./theme/brandColors";
 
 function ThemedApp() {
   const { isDark } = useThemeMode();
@@ -16,7 +13,10 @@ function ThemedApp() {
       locale={viVN}
       theme={{
         algorithm: isDark ? theme.darkAlgorithm : theme.defaultAlgorithm,
-        token: { colorPrimary: COM_GREEN },
+        token: {
+          colorPrimary: isDark ? PRIMARY_DARK : PRIMARY_LIGHT,
+          colorBgLayout: isDark ? CANVAS_DARK : CANVAS_LIGHT,
+        },
       }}
     >
       <AntApp>

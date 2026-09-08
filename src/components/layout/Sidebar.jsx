@@ -1,6 +1,8 @@
 import { Layout, Menu } from "antd";
 import { TeamOutlined, UserOutlined, CompassOutlined, WalletOutlined } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useThemeMode } from "../../context/ThemeContext";
+import { BRAND_SURFACE_DARK, BRAND_SURFACE_LIGHT } from "../../theme/brandColors";
 
 const { Sider } = Layout;
 
@@ -14,17 +16,23 @@ const ITEMS = [
 export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { isDark } = useThemeMode();
 
   const selectedKey = ITEMS.find((item) => location.pathname.startsWith(item.key))?.key ?? "/trips";
 
   return (
-    <Sider breakpoint="lg" collapsedWidth="0" theme="light">
+    <Sider
+      breakpoint="lg"
+      collapsedWidth="0"
+      style={{ background: isDark ? BRAND_SURFACE_DARK : BRAND_SURFACE_LIGHT }}
+    >
       <Menu
         mode="inline"
+        theme={isDark ? "dark" : "light"}
         selectedKeys={[selectedKey]}
         items={ITEMS}
         onClick={({ key }) => navigate(key)}
-        style={{ height: "100%", borderRight: 0 }}
+        style={{ height: "100%", borderRight: 0, background: "transparent" }}
       />
     </Sider>
   );
