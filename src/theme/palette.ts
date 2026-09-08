@@ -3,8 +3,8 @@
  * every colour used in the UI. Nothing here imports from React or react-native-paper, so this
  * file can be lifted into any other project (or a web client) unchanged.
  *
- * Design intent: a calm teal seed (travel/outdoors) warmed by a sand-amber secondary and a
- * muted rose tertiary. Deliberately low-saturation so long lists of expenses stay readable
+ * Design intent: a soft "xanh cốm" (young-rice green) seed warmed by a sand-amber secondary and
+ * a muted rose tertiary. Deliberately low-saturation so long lists of expenses stay readable
  * rather than shouting; the previous UI used bare framework defaults (flat white/grey).
  *
  * Both schemes satisfy MD3's contrast pairings: every `onX` token is legible on its `X`.
@@ -67,10 +67,10 @@ export interface AppColorScheme {
 }
 
 export const lightColors: AppColorScheme = {
-  primary: "#2E7D6F",
+  primary: "#6E9B4E",
   onPrimary: "#FFFFFF",
-  primaryContainer: "#B5E9DC",
-  onPrimaryContainer: "#00201A",
+  primaryContainer: "#DCF0C4",
+  onPrimaryContainer: "#1B2E0C",
 
   secondary: "#7A5C3E",
   onSecondary: "#FFFFFF",
@@ -87,32 +87,32 @@ export const lightColors: AppColorScheme = {
   errorContainer: "#F9DEDC",
   onErrorContainer: "#410E0B",
 
-  background: "#F5FAF8",
-  onBackground: "#191C1B",
+  background: "#F6FAF1",
+  onBackground: "#1A1C18",
   surface: "#FFFFFF",
-  onSurface: "#191C1B",
-  surfaceVariant: "#DBE5E1",
-  onSurfaceVariant: "#3F4946",
-  surfaceDisabled: "rgba(25, 28, 27, 0.12)",
-  onSurfaceDisabled: "rgba(25, 28, 27, 0.38)",
+  onSurface: "#1A1C18",
+  surfaceVariant: "#DFE8D4",
+  onSurfaceVariant: "#43483D",
+  surfaceDisabled: "rgba(26, 28, 24, 0.12)",
+  onSurfaceDisabled: "rgba(26, 28, 24, 0.38)",
 
-  outline: "#6F7976",
-  outlineVariant: "#BFC9C5",
-  inverseSurface: "#2E3130",
-  inverseOnSurface: "#EFF1EF",
-  inversePrimary: "#7FD4C1",
+  outline: "#73796B",
+  outlineVariant: "#C2CBB8",
+  inverseSurface: "#2F312B",
+  inverseOnSurface: "#F1F1E9",
+  inversePrimary: "#9ACB74",
 
   shadow: "#000000",
   scrim: "#000000",
-  backdrop: "rgba(41, 50, 47, 0.4)",
+  backdrop: "rgba(41, 50, 37, 0.4)",
 
   elevation: {
     level0: "transparent",
-    level1: "#F0F7F5",
-    level2: "#EAF3F0",
-    level3: "#E4EFEC",
-    level4: "#E2EEEA",
-    level5: "#DEEBE7",
+    level1: "#F1F7EA",
+    level2: "#ECF4E4",
+    level3: "#E6F0DC",
+    level4: "#E4EFD9",
+    level5: "#E0ECD3",
   },
 
   income: "#2E7D32",
@@ -121,10 +121,10 @@ export const lightColors: AppColorScheme = {
 };
 
 export const darkColors: AppColorScheme = {
-  primary: "#7FD4C1",
-  onPrimary: "#00382F",
-  primaryContainer: "#005144",
-  onPrimaryContainer: "#9CF1DD",
+  primary: "#9ACB74",
+  onPrimary: "#16290A",
+  primaryContainer: "#3D5A28",
+  onPrimaryContainer: "#DCF0C4",
 
   secondary: "#DCC0A0",
   onSecondary: "#432C15",
@@ -141,32 +141,32 @@ export const darkColors: AppColorScheme = {
   errorContainer: "#8C1D18",
   onErrorContainer: "#F9DEDC",
 
-  background: "#0F1513",
-  onBackground: "#E1E3E1",
-  surface: "#171D1B",
-  onSurface: "#E1E3E1",
-  surfaceVariant: "#3F4946",
-  onSurfaceVariant: "#BFC9C5",
-  surfaceDisabled: "rgba(225, 227, 225, 0.12)",
-  onSurfaceDisabled: "rgba(225, 227, 225, 0.38)",
+  background: "#12140F",
+  onBackground: "#E2E3DA",
+  surface: "#191C15",
+  onSurface: "#E2E3DA",
+  surfaceVariant: "#43483D",
+  onSurfaceVariant: "#C2CBB8",
+  surfaceDisabled: "rgba(226, 227, 218, 0.12)",
+  onSurfaceDisabled: "rgba(226, 227, 218, 0.38)",
 
-  outline: "#899390",
-  outlineVariant: "#3F4946",
-  inverseSurface: "#E1E3E1",
-  inverseOnSurface: "#2E3130",
-  inversePrimary: "#2E7D6F",
+  outline: "#8C9284",
+  outlineVariant: "#43483D",
+  inverseSurface: "#E2E3DA",
+  inverseOnSurface: "#2F312B",
+  inversePrimary: "#6E9B4E",
 
   shadow: "#000000",
   scrim: "#000000",
-  backdrop: "rgba(41, 50, 47, 0.4)",
+  backdrop: "rgba(37, 44, 33, 0.4)",
 
   elevation: {
     level0: "transparent",
-    level1: "#1D2523",
-    level2: "#212A28",
-    level3: "#25302D",
-    level4: "#26322F",
-    level5: "#293633",
+    level1: "#1D2418",
+    level2: "#21291B",
+    level3: "#252F1E",
+    level4: "#26311F",
+    level5: "#293522",
   },
 
   income: "#81C784",
