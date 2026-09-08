@@ -10,6 +10,24 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * DTO layer: request body for {@code POST}/{@code PUT /api/v1/finance/transactions}.
+ *
+ * @param kind       whether this entry is income or expense; required.
+ * @param amount     the amount, always positive regardless of {@code kind} (the sign never
+ *                   encodes "expense" — {@code kind} does); required, must be at least {@code
+ *                   0.01}.
+ * @param currency   currency code, e.g. {@code "VND"}, {@code "USD"}; required, non-blank, at
+ *                   most 8 characters. Normalised to upper-case by {@code
+ *                   TransactionService#apply}.
+ * @param categoryId id of the category to file this entry under. Optional — an entry can stay
+ *                   uncategorised. When set, it must resolve to a live category owned by the
+ *                   caller whose kind matches {@code kind}, or the request is rejected (see
+ *                   {@code TransactionService#apply}).
+ * @param occurredAt when the money actually moved. Optional; the service defaults it to "now" so
+ *                   quick entry needs no date picking.
+ * @param note       free-text note; at most 500 characters, optional.
+ */
 public record TransactionRequest(
         @NotNull(message = "Loại giao dịch không được để trống")
         TransactionKind kind,
@@ -22,10 +40,8 @@ public record TransactionRequest(
         @Size(max = 8, message = "Đơn vị tiền tệ tối đa 8 ký tự")
         String currency,
 
-        /** Optional — an entry can stay uncategorised. */
         UUID categoryId,
 
-        /** Optional; the service defaults it to "now" so quick entry needs no date picking. */
         Instant occurredAt,
 
         @Size(max = 500, message = "Ghi chú tối đa 500 ký tự")

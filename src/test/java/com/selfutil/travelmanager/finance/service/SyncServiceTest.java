@@ -41,12 +41,14 @@ class SyncServiceTest {
     private CategoryRepository categoryRepository;
     @Mock
     private MoneyTransactionRepository transactionRepository;
+    @Mock
+    private CategoryService categoryService;
 
     private SyncService syncService;
 
     @BeforeEach
     void setUp() {
-        syncService = new SyncService(categoryRepository, transactionRepository);
+        syncService = new SyncService(categoryRepository, transactionRepository, categoryService);
     }
 
     @Test
@@ -137,6 +139,29 @@ class SyncServiceTest {
     }
 
     @Test
+    void sync_pushedTransactionWithKindMismatchedCategory_isDowngradedToUncategorised() {
+        // Backend must re-check "category kind matches transaction kind" for pushed sync changes
+        // too, not just for the online CRUD path (TransactionService#apply) — otherwise a stale
+        // or misbehaving client could bypass the very validation docs/ARCHITECTURE.md §16.2
+        // documents as enforced "ngay từ backend" and silently corrupt reports.
+        UUID id = UUID.randomUUID();
+        UUID incomeCategoryId = UUID.randomUUID();
+        Instant editedAt = Instant.now();
+        when(transactionRepository.findByIdAndUserId(id, USER_ID)).thenReturn(Optional.empty());
+        when(categoryService.isUsableCategory(USER_ID, incomeCategoryId, TransactionKind.EXPENSE))
+                .thenReturn(false);
+        stubEmptyPull();
+
+        syncService.sync(USER_ID, new SyncRequest(null, List.of(),
+                List.of(new SyncRequest.TransactionChange(id, TransactionKind.EXPENSE, new BigDecimal("50000"),
+                        "VND", incomeCategoryId, editedAt, null, editedAt, null))));
+
+        ArgumentCaptor<MoneyTransaction> saved = ArgumentCaptor.forClass(MoneyTransaction.class);
+        verify(transactionRepository).save(saved.capture());
+        assertThat(saved.getValue().getCategoryId()).isNull();
+    }
+
+    @Test
     void sync_pullReturnsEverythingChangedSinceWatermark() {
         Instant lastSyncedAt = Instant.now().minus(1, ChronoUnit.HOURS);
         Category changed = new Category();
@@ -172,5 +197,16 @@ class SyncServiceTest {
     private void stubEmptyPull() {
         when(categoryRepository.findByUserIdAndUpdatedAtGreaterThan(anyLong(), any())).thenReturn(List.of());
         when(transactionRepository.findByUserIdAndUpdatedAtGreaterThan(anyLong(), any())).thenReturn(List.of());
+    }
+
+    @Test
+    void sync_alwaysEnsuresDefaultCategoriesSeededBeforePulling() {
+        stubEmptyPull();
+
+        syncService.sync(USER_ID, new SyncRequest(null, List.of(), List.of()));
+
+        // A mobile-only user (never calls GET /categories, the only other place this used to run)
+        // must still get their starter categories seeded — regression test for the 2026-09-08 fix.
+        verify(categoryService).ensureDefaultCategoriesSeeded(USER_ID);
     }
 }
