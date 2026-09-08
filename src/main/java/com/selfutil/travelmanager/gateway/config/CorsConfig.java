@@ -22,6 +22,21 @@ import java.util.List;
 @Configuration
 public class CorsConfig {
 
+    /**
+     * Builds and registers the gateway-wide {@link CorsFilter}, called once by Spring during
+     * context startup.
+     *
+     * <p>Registered at {@link FilterRegistrationBean#setOrder order} {@code 0} — before
+     * {@code JwtAuthGlobalFilter} (order 1) and {@code ProxyForwardingFilter} (order 2) — so a
+     * CORS preflight {@code OPTIONS} request (sent by browsers without an {@code Authorization}
+     * header) is answered here and never reaches the JWT filter, where it would otherwise be
+     * rejected as unauthenticated.
+     *
+     * @param corsProperties the configured origin allowlist (see {@link CorsProperties})
+     * @return a {@link FilterRegistrationBean} wrapping a {@link CorsFilter} configured with
+     *         {@code corsProperties}' allowlist, all standard REST methods, all request headers,
+     *         and credentialed (cookie) requests allowed
+     */
     @Bean
     public FilterRegistrationBean<CorsFilter> corsFilter(CorsProperties corsProperties) {
         CorsConfiguration configuration = new CorsConfiguration();

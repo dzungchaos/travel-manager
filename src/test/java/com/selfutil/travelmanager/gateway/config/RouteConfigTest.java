@@ -6,13 +6,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class RouteConfigTest {
 
-    private final RouteConfig routeConfig = new RouteConfig("http://user-service", "http://trip-service");
+    private final RouteConfig routeConfig =
+            new RouteConfig("http://user-service", "http://trip-service", "http://finance-service");
 
     @Test
     void tripPaths_resolveToTripService() {
         assertThat(routeConfig.resolveTargetBaseUrl("/api/v1/trips")).isEqualTo("http://trip-service");
         assertThat(routeConfig.resolveTargetBaseUrl("/api/v1/trips/1/expenses")).isEqualTo("http://trip-service");
         assertThat(routeConfig.resolveTargetBaseUrl("/api/v1/trips/1/settlement")).isEqualTo("http://trip-service");
+    }
+
+    @Test
+    void financePaths_resolveToFinanceService() {
+        assertThat(routeConfig.resolveTargetBaseUrl("/api/v1/finance")).isEqualTo("http://finance-service");
+        assertThat(routeConfig.resolveTargetBaseUrl("/api/v1/finance/sync")).isEqualTo("http://finance-service");
     }
 
     @Test
