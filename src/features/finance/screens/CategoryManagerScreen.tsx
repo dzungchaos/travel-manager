@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { FlatList, StyleSheet, View } from "react-native";
-import { Button, Dialog, FAB, List, Portal, SegmentedButtons, TextInput } from "react-native-paper";
+import { Button, Dialog, FAB, List, Portal, SegmentedButtons, Snackbar, TextInput } from "react-native-paper";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useFinance } from "../FinanceContext";
 import { newCategory } from "../financeFactories";
@@ -27,6 +27,8 @@ export default function CategoryManagerScreen() {
   const [name, setName] = useState("");
   const [icon, setIcon] = useState<string>(ICON_CHOICES[0]);
   const [error, setError] = useState<string | null>(null);
+  const [snackbar, setSnackbar] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const visible = useMemo(
     () => categories.filter((category) => category.kind === kindFilter),
@@ -62,8 +64,23 @@ export default function CategoryManagerScreen() {
       ? { ...editing, name: trimmed, icon }
       : newCategory({ name: trimmed, kind: kindFilter, icon });
 
-    await saveCategory(category);
-    setDialogOpen(false);
+    setSaving(true);
+    try {
+      await saveCategory(category);
+      setDialogOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Không thể lưu danh mục");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    try {
+      await removeCategory(id);
+    } catch (e) {
+      setSnackbar(e instanceof Error ? e.message : "Không thể xoá danh mục");
+    }
   }
 
   return (
@@ -98,7 +115,7 @@ export default function CategoryManagerScreen() {
                 <Button compact onPress={() => openEdit(item)}>
                   Sửa
                 </Button>
-                <Button compact textColor={colors.error} onPress={() => removeCategory(item.id)}>
+                <Button compact textColor={colors.error} onPress={() => handleDelete(item.id)}>
                   Xoá
                 </Button>
               </View>
@@ -133,10 +150,16 @@ export default function CategoryManagerScreen() {
           </Dialog.Content>
           <Dialog.Actions>
             <Button onPress={() => setDialogOpen(false)}>Huỷ</Button>
-            <Button onPress={handleSave}>Lưu</Button>
+            <Button onPress={handleSave} loading={saving} disabled={saving}>
+              Lưu
+            </Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
+
+      <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar(null)} duration={3000}>
+        {snackbar}
+      </Snackbar>
     </View>
   );
 }

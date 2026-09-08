@@ -204,6 +204,14 @@ export async function getLastSyncedAt(): Promise<string | null> {
  * pushed are cleared of `pending_sync`, and the new watermark is stored — all in one SQLite
  * transaction. Splitting these would risk advancing the watermark while some rows failed to
  * write, which would silently drop those changes forever.
+ *
+ * Uses `withExclusiveTransactionAsync`, not the plain `withTransactionAsync` — expo-sqlite's own
+ * docs say the plain version "is not exclusive and can be interrupted by other async queries",
+ * i.e. a save/delete the user makes while a sync is in flight could interleave inside this
+ * transaction and get silently rolled back with it, exactly the data-loss scenario the comment
+ * above says this transaction exists to prevent. The exclusive variant instead makes a
+ * concurrent write fail fast with "database is locked" — see callers, which already retry on the
+ * next sync pass rather than surfacing that as a fatal error.
  */
 export async function applySyncResult(params: {
   categories: FinanceCategory[];
@@ -214,20 +222,20 @@ export async function applySyncResult(params: {
 }): Promise<void> {
   const database = await getFinanceDatabase();
 
-  await database.withTransactionAsync(async () => {
+  await database.withExclusiveTransactionAsync(async (txn) => {
     for (const category of params.categories) {
-      await upsertCategoryInTransaction(database, category);
+      await upsertCategoryInTransaction(txn, category);
     }
     for (const transaction of params.transactions) {
-      await upsertTransactionInTransaction(database, transaction);
+      await upsertTransactionInTransaction(txn, transaction);
     }
 
     // Clear the flag only on rows whose push the server accepted in THIS round-trip. Anything
     // edited while the request was in flight keeps its flag and goes out on the next sync.
-    await clearPendingFlags(database, "category", params.pushedCategoryIds);
-    await clearPendingFlags(database, "money_transaction", params.pushedTransactionIds);
+    await clearPendingFlags(txn, "category", params.pushedCategoryIds);
+    await clearPendingFlags(txn, "money_transaction", params.pushedTransactionIds);
 
-    await database.runAsync("UPDATE sync_state SET last_synced_at = ? WHERE id = 1", [params.syncedAt]);
+    await txn.runAsync("UPDATE sync_state SET last_synced_at = ? WHERE id = 1", [params.syncedAt]);
   });
 }
 

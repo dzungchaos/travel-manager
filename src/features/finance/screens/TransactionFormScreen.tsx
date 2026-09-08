@@ -83,8 +83,15 @@ export default function TransactionFormScreen({ route, navigation }: Props) {
     if (!transactionId) {
       return;
     }
-    await removeTransaction(transactionId);
-    navigation.goBack();
+    setSaving(true);
+    try {
+      await removeTransaction(transactionId);
+      navigation.goBack();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Không thể xoá giao dịch");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
