@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
 import { Button, Text, TextInput } from "react-native-paper";
 import ErrorText from "../../components/common/ErrorText";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -34,6 +34,7 @@ export default function LoginScreen({ navigation }: Props) {
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <Image source={require("../../../assets/logo.png")} style={styles.logo} resizeMode="contain" />
       <Text variant="headlineMedium" style={styles.title}>
         Đăng nhập
       </Text>
@@ -79,6 +80,7 @@ export default function LoginScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: "center", padding: 24 },
+  logo: { width: 88, height: 88, alignSelf: "center", marginBottom: 12 },
   title: { textAlign: "center", marginBottom: 24 },
   input: { marginBottom: 12 },
   links: { flexDirection: "row", justifyContent: "space-between" },

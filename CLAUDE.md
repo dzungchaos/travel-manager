@@ -134,3 +134,13 @@ GATEWAY_BASE_URL=http://<IP_LAN_cua_may_chay_backend>:8280
 
 - **Header + tab bar dùng `colors.primaryContainer`, không phải `colors.surface`.** Phản hồi thật: chỉ có nút bấm đổi màu xanh cốm là chưa đủ rõ, nền vẫn trắng. `toNavigationTheme` ở `src/theme/index.ts` map `card` (react-navigation dùng chung token này cho cả header lẫn tab bar) sang `primaryContainer` để 2 khu vực đó thành 1 "khung thương hiệu" rõ màu bao quanh nội dung — nội dung bên trong (Card/Surface) vẫn giữ `colors.surface` trắng để dễ đọc dữ liệu.
 - **Ripple của `tabBarButton` phải set tường minh, không dùng mặc định của react-navigation.** Ripple mặc định (`borderless: true`, không set màu) không bị cắt gọn theo item — tràn sang tab bên cạnh mỗi lần bấm (lỗi thật, tái hiện ổn định, phát hiện 2026-09-08). `MainNavigator.tsx` tự truyền `tabBarButton` dùng `Pressable` với `android_ripple={{ color: colors.primary + "33", borderless: false }}` + `overflow: "hidden"`.
+
+### 6.3 Logo/icon app (bổ sung 2026-09-08)
+
+Trước bản này `icon.png` là icon mặc định của template Expo (còn nguyên khung lưới thiết kế, chưa từng được thay) và không có splash screen nào được cấu hình. Đã thêm bộ nhận diện riêng — la bàn (chuyến đi) tựa vào 1 đồng xu "đ" (chi tiêu), cùng seed hình với `web-app/src/components/common/Logo.jsx` + `web-app/public/favicon.svg` để 2 nền tảng đọc là 1 thương hiệu.
+
+- **`scripts/generate-icons.js`** (cần `sharp`, đã thêm `devDependency`) là **nguồn sinh duy nhất** cho mọi asset raster trong `assets/` (`icon.png`, `android-icon-foreground/monochrome.png`, `splash-icon.png`, `favicon.png`, `logo.png`) — sửa hình/màu thì sửa file này rồi chạy `node scripts/generate-icons.js`, không sửa tay file PNG.
+- `android-icon-foreground.png` cố tình vẽ trong vòng tròn bán kính ~338px quanh tâm 1024×1024 (66% "safe zone" của Android adaptive icon) để không bị cắt bởi mask hình tròn/squircle tùy launcher — xem comment trong script.
+- `adaptiveIcon` giờ chỉ dùng `backgroundColor` (xanh cốm), bỏ hẳn `backgroundImage` — đơn giản hơn, không cần thêm 1 asset ảnh chỉ để tô màu phẳng.
+- **Icon app + splash là cấu hình native** (`app.json`), khác với theme/màu trong JS — đổi xong **phải build lại APK** (`eas build`), không đẩy qua `eas update` (OTA) được, xem `README.md` phần "Build APK + cập nhật OTA".
+- Đã dùng `logo.png` (bản trong suốt, không nền) hiển thị trên `LoginScreen.tsx` — ảnh JS `require()` nên phần này (khác icon/splash) đẩy được qua OTA bình thường nếu chỉnh sửa sau này.
