@@ -15,10 +15,10 @@ import java.time.Duration;
 import java.util.Arrays;
 
 /**
- * Calls user-service directly (internal, not through the Gateway — see
- * trip-service/CLAUDE.md §1) to validate friendship and resolve display names.
- * Forwards the caller's own JWT rather than using a separate service credential,
- * since every call is naturally scoped to "the currently logged-in user".
+ * Layer: service (external client). Calls user-service directly (internal, not through the
+ * Gateway — see trip-service/CLAUDE.md §1) to validate friendship and resolve display names.
+ * Forwards the caller's own JWT rather than using a separate service credential, since every
+ * call is naturally scoped to "the currently logged-in user".
  */
 @Service
 public class UserServiceClient {
@@ -38,6 +38,19 @@ public class UserServiceClient {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * Called by {@code TripMemberService#addMember} to gate the add-member flow. Always
+     * calls user-service live (never cached) — friendship status can change at any moment,
+     * and this check is the actual authorization gate for adding someone to a trip, so a
+     * stale cached "yes" would be a real security bug, unlike display-name caching which is
+     * purely cosmetic.
+     *
+     * @param bearerToken the caller's raw {@code Authorization} header value, forwarded as-is
+     * @param targetUserId the user id being checked for friendship with the caller
+     * @return {@code true} if {@code targetUserId} appears in the caller's
+     *         {@code GET /api/v1/friends} list from user-service
+     * @throws ExternalServiceException if the call to user-service fails (network error, timeout, non-2xx)
+     */
     public boolean isFriend(String bearerToken, Long targetUserId) {
         FriendSummary[] friends;
         try {
@@ -52,6 +65,25 @@ public class UserServiceClient {
         return friends != null && Arrays.stream(friends).anyMatch(f -> targetUserId.equals(f.userId()));
     }
 
+    /**
+     * Called anywhere a display name/avatar needs to be resolved for a user id (trip member
+     * lists, expense payer/split names, settlement transaction parties, the Excel export).
+     * Checks a 10-minute Redis cache (key {@code user_cache:<userId>}, JSON-serialized
+     * {@link UserSummary}) before calling user-service; a cache hit skips the HTTP call
+     * entirely. Caching is safe here (unlike {@link #isFriend}) because a display name being
+     * up to 10 minutes stale has no security consequence — worst case a stale name briefly
+     * shows in the UI.
+     *
+     * <p>A corrupt/unparseable cache entry is treated as a cache miss (falls through to
+     * re-fetch from user-service) rather than failing the request, and a failure to write the
+     * freshly-fetched value back to the cache is likewise swallowed — caching is best-effort,
+     * never allowed to turn a successful lookup into a failed one.
+     *
+     * @param bearerToken the caller's raw {@code Authorization} header value, forwarded as-is
+     * @param userId      the user id to resolve
+     * @return the user's summary, or {@code null} if user-service returned no body for this id
+     * @throws ExternalServiceException if the call to user-service fails (network error, timeout, non-2xx)
+     */
     public UserSummary getUser(String bearerToken, Long userId) {
         String cacheKey = CACHE_PREFIX + userId;
         String cached = redisTemplate.opsForValue().get(cacheKey);

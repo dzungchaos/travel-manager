@@ -13,9 +13,12 @@ import java.util.Base64;
 import java.util.Optional;
 
 /**
- * Verifies JWTs issued by user-service (resource-server role only — trip-service never issues
- * tokens). RS256 asymmetric verification — only holds the public key, not the private signing
- * key (2026-08-23 security fix, see user-service's JwtTokenProvider for the full rationale).
+ * Layer: security. Verifies JWTs issued by user-service (resource-server role only —
+ * trip-service never issues tokens). RS256 asymmetric verification — only holds the public
+ * key, not the private signing key (2026-08-23 security fix, see user-service's
+ * JwtTokenProvider for the full rationale). The public key is parsed once at construction
+ * time (from {@link JwtProperties}) and reused for every verification — no per-request key
+ * parsing overhead, and no mutable state that would need cleanup.
  */
 @Component
 public class JwtTokenVerifier {
@@ -26,6 +29,18 @@ public class JwtTokenVerifier {
         this.publicKey = loadPublicKey(jwtProperties.publicKey());
     }
 
+    /**
+     * Verifies the token's RS256 signature against the configured public key and, if valid,
+     * extracts its subject claim as the user id. Any failure (expired, malformed, wrong
+     * signature, non-numeric subject) results in an empty result rather than a thrown
+     * exception — the caller ({@link JwtAuthenticationFilter}) treats "empty" and "invalid"
+     * identically (unauthenticated request), so there's no need to distinguish failure
+     * reasons here.
+     *
+     * @param token the raw JWT string (without the {@code "Bearer "} prefix)
+     * @return the token's subject as a user id, or {@link Optional#empty()} if the token is
+     *         invalid/expired/unparseable
+     */
     public Optional<Long> resolveUserId(String token) {
         try {
             Claims claims = Jwts.parser()
@@ -39,6 +54,7 @@ public class JwtTokenVerifier {
         }
     }
 
+    /** Decodes the base64 X509 DER-encoded public key from configuration into a usable {@link PublicKey}, once at startup. */
     private static PublicKey loadPublicKey(String base64X509) {
         try {
             byte[] bytes = Base64.getDecoder().decode(base64X509);

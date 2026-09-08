@@ -12,8 +12,8 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 /**
- * trip-service acts as a JWT resource server: every endpoint requires a valid
- * access token issued by user-service. The Gateway already filters unauthenticated
+ * Layer: config. trip-service acts as a JWT resource server: every endpoint requires a
+ * valid access token issued by user-service. The Gateway already filters unauthenticated
  * calls, but trip-service re-verifies independently rather than trusting it blindly
  * (see trip-service/CLAUDE.md §6).
  */
@@ -27,6 +27,18 @@ public class SecurityConfig {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
     }
 
+    /**
+     * Defines the security filter chain: CSRF disabled (stateless JSON API, no cookie-based
+     * sessions), stateless session policy (no {@code HttpSession} ever created), health
+     * checks left public for infra monitoring, everything else requires authentication, a
+     * bare {@code 401} (no redirect) on missing/invalid auth, and {@link JwtAuthenticationFilter}
+     * inserted before Spring Security's default username/password filter to populate the
+     * {@code SecurityContext} from the JWT instead.
+     *
+     * @param http Spring Security's fluent configuration builder
+     * @return the configured filter chain
+     * @throws Exception propagated from the underlying {@code HttpSecurity} builder calls
+     */
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http

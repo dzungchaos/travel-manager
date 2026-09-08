@@ -15,6 +15,15 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Layer: security. Runs once per request (before Spring Security's default auth filters,
+ * wired in {@code SecurityConfig}), extracting and verifying the {@code Authorization}
+ * header's JWT via {@link JwtTokenVerifier} and populating the {@code SecurityContext} with
+ * the resolved user id if valid. A missing/invalid/unparseable token simply results in no
+ * authentication being set (request proceeds unauthenticated) — {@code SecurityConfig}'s
+ * {@code anyRequest().authenticated()} rule is what actually rejects it with {@code 401}, not
+ * this filter.
+ */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -27,6 +36,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         this.jwtTokenVerifier = jwtTokenVerifier;
     }
 
+    /**
+     * Reads the {@code Authorization: Bearer <token>} header (if present), verifies it via
+     * {@link JwtTokenVerifier#resolveUserId}, and — only on success — sets a
+     * {@link UsernamePasswordAuthenticationToken} on the {@code SecurityContext} whose
+     * principal name is the resolved user id (as a string) and whose sole authority is
+     * {@code ROLE_USER}. Always continues the filter chain regardless of outcome.
+     *
+     * @param request     the incoming HTTP request
+     * @param response    the outgoing HTTP response
+     * @param filterChain the remaining filter chain to continue
+     * @throws ServletException propagated from {@code filterChain.doFilter}
+     * @throws IOException      propagated from {@code filterChain.doFilter}
+     */
     @Override
     protected void doFilterInternal(@NonNull HttpServletRequest request,
                                      @NonNull HttpServletResponse response,

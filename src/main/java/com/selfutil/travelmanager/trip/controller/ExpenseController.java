@@ -26,6 +26,11 @@ import java.util.List;
 
 import static com.selfutil.travelmanager.trip.util.AuthUtils.currentUserId;
 
+/**
+ * Layer: controller ({@code /api/v1/trips/{tripId}/expenses}). Expense creation/listing
+ * (delegating to {@link ExpenseService}) and the Excel export endpoint (delegating to
+ * {@link ExpenseExportService}). Requires a valid JWT (see {@code SecurityConfig}).
+ */
 @RestController
 @RequestMapping("/api/v1/trips/{tripId}/expenses")
 public class ExpenseController {
@@ -41,6 +46,21 @@ public class ExpenseController {
         this.expenseExportService = expenseExportService;
     }
 
+    /**
+     * {@code POST /api/v1/trips/{tripId}/expenses} — logs an expense, with category
+     * auto-suggestion, custom/equal splitting, and optional place linking (see
+     * {@link ExpenseService#createExpense} for the full fallback rules). Called from
+     * ExpenseForm in web-app's TripDetailPage "Chi tiêu" tab / mobile-app's ExpenseFormScreen,
+     * when the user submits the "add expense" form.
+     *
+     * @param authentication the caller's authenticated identity (JWT-derived) — must be a trip member
+     * @param tripId         the trip to log the expense against
+     * @param request        expense details — see {@link CreateExpenseRequest}
+     * @return {@code 201} with the created {@link ExpenseResponse};
+     *         {@code 404} if the trip doesn't exist or the caller isn't a member;
+     *         {@code 400} if the payer/a split participant isn't a trip member, or custom
+     *         splits don't sum to the expense amount
+     */
     @PostMapping
     public ResponseEntity<ExpenseResponse> createExpense(Authentication authentication,
                                                            @PathVariable Long tripId,
@@ -49,6 +69,20 @@ public class ExpenseController {
                 .body(expenseService.createExpense(tripId, currentUserId(authentication), request));
     }
 
+    /**
+     * {@code GET /api/v1/trips/{tripId}/expenses?category=&fromDate=&toDate=} — lists
+     * expenses, filtered by category and/or spent-date range. Called from ExpenseList +
+     * ExpenseFilterBar in web-app's "Chi tiêu" tab / mobile-app's ExpenseListScreen, on load
+     * and whenever a filter changes.
+     *
+     * @param authentication the caller's authenticated identity (JWT-derived) — must be a trip member
+     * @param tripId         the trip whose expenses to list
+     * @param category       filter to one of the 6 category values, optional
+     * @param fromDate       inclusive lower bound on {@code spentAt} (ISO-8601 datetime), optional
+     * @param toDate         inclusive upper bound on {@code spentAt} (ISO-8601 datetime), optional
+     * @return {@code 200} with the matching {@link ExpenseResponse} list, newest first;
+     *         {@code 404} if the trip doesn't exist or the caller isn't a member
+     */
     @GetMapping
     public ResponseEntity<List<ExpenseResponse>> filter(
             Authentication authentication,
@@ -61,9 +95,23 @@ public class ExpenseController {
     }
 
     /**
-     * Excel export (docs/API.md "Export"). Google Sheets export — for when the user
-     * supplies a Drive folder link instead of downloading a file — is a deferred
-     * follow-up pending a Google Cloud service account (see trip-service/CLAUDE.md).
+     * {@code GET /api/v1/trips/{tripId}/expenses/export} — downloads a two-sheet Excel
+     * (.xlsx) file of the trip's expenses and settlement (see
+     * {@link ExpenseExportService#exportExcel}). Called from the "Xuất Excel" button in
+     * web-app's TripDetailPage "Chi tiêu" tab (downloaded via a Blob + {@code <a download>})
+     * and mobile-app's ExpenseListScreen (saved via {@code expo-file-system} then shared via
+     * {@code expo-sharing}, since React Native has no browser-style "download").
+     *
+     * <p>Google Sheets export — for when the user supplies a Drive folder link instead of
+     * downloading a file — is a deferred follow-up pending a Google Cloud service account
+     * (see trip-service/CLAUDE.md §7.2).
+     *
+     * @param authentication the caller's authenticated identity (JWT-derived) — must be a trip member
+     * @param tripId         the trip to export
+     * @param bearerToken    raw {@code Authorization} header, forwarded to user-service for display names
+     * @return {@code 200} with the {@code .xlsx} bytes as the body, {@code Content-Disposition: attachment}
+     *         and filename {@code chi-tieu-chuyen-di-<tripId>.xlsx};
+     *         {@code 404} if the trip doesn't exist or the caller isn't a member
      */
     @GetMapping("/export")
     public ResponseEntity<byte[]> exportExcel(Authentication authentication,

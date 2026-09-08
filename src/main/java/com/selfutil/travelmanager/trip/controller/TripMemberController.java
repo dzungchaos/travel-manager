@@ -20,6 +20,12 @@ import java.util.List;
 
 import static com.selfutil.travelmanager.trip.util.AuthUtils.currentUserId;
 
+/**
+ * Layer: controller ({@code /api/v1/trips/{tripId}/members}). Trip membership endpoints —
+ * all delegate to {@link TripMemberService}. Requires a valid JWT (see
+ * {@code SecurityConfig}); also forwards the raw bearer token to user-service for the
+ * friendship check and profile lookups (see {@code UserServiceClient}).
+ */
 @RestController
 @RequestMapping("/api/v1/trips/{tripId}/members")
 public class TripMemberController {
@@ -30,6 +36,20 @@ public class TripMemberController {
         this.tripMemberService = tripMemberService;
     }
 
+    /**
+     * {@code POST /api/v1/trips/{tripId}/members} — adds an existing friend as a trip
+     * member. Called from the "Thành viên" tab's add form in web-app's TripDetailPage
+     * (TripMemberPicker component) / mobile-app's TripDetailScreen, when the user picks a
+     * friend to add.
+     *
+     * @param authentication the caller's authenticated identity (JWT-derived) — must already be a trip member
+     * @param tripId         the trip to add a member to
+     * @param bearerToken    raw {@code Authorization} header, forwarded to user-service
+     * @param request        {@code {friendUserId}}
+     * @return {@code 201} with the added {@link TripMemberResponse};
+     *         {@code 404} if the trip doesn't exist or the caller isn't a member;
+     *         {@code 400} if {@code friendUserId} is already a member or not an accepted friend of the caller
+     */
     @PostMapping
     public ResponseEntity<TripMemberResponse> addMember(Authentication authentication,
                                                           @PathVariable Long tripId,
@@ -40,6 +60,18 @@ public class TripMemberController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    /**
+     * {@code GET /api/v1/trips/{tripId}/members} — lists a trip's members. Called whenever
+     * the "Thành viên" tab in web-app's TripDetailPage / mobile-app's TripDetailScreen loads
+     * (also on every trip-detail load in mobile-app, which shows the member list inline).
+     *
+     * @param authentication the caller's authenticated identity (JWT-derived) — must be a trip member
+     * @param tripId         the trip whose members to list
+     * @param bearerToken    raw {@code Authorization} header, forwarded to user-service for
+     *                       each member's display name/avatar
+     * @return {@code 200} with the {@link TripMemberResponse} list;
+     *         {@code 404} if the trip doesn't exist or the caller isn't a member
+     */
     @GetMapping
     public ResponseEntity<List<TripMemberResponse>> listMembers(Authentication authentication,
                                                                   @PathVariable Long tripId,

@@ -35,9 +35,9 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * Excel export for a trip's expenses (docs/API.md "Export"). Google Sheets export
- * (when the user supplies a Drive folder link instead) is a deferred follow-up —
- * it needs a Google Cloud service account that hasn't been set up yet.
+ * Layer: service. Excel export for a trip's expenses (docs/API.md "Export"). Google Sheets
+ * export (when the user supplies a Drive folder link instead) is a deferred follow-up — it
+ * needs a Google Cloud service account that hasn't been set up yet (trip-service/CLAUDE.md §7.2).
  */
 @Service
 public class ExpenseExportService {
@@ -45,6 +45,7 @@ public class ExpenseExportService {
     private static final DateTimeFormatter DATE_TIME_FORMAT =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneOffset.UTC);
 
+    /** Vietnamese display labels for each {@link ExpenseCategory}, used only in the exported sheet header/values (the API itself always returns the raw enum name). */
     private static final Map<ExpenseCategory, String> CATEGORY_LABELS = new EnumMap<>(ExpenseCategory.class);
     static {
         CATEGORY_LABELS.put(ExpenseCategory.DICH_VU, "Dịch vụ");
@@ -76,6 +77,25 @@ public class ExpenseExportService {
         this.settlementService = settlementService;
     }
 
+    /**
+     * Called by {@code GET /api/v1/trips/{tripId}/expenses/export} (the "Xuất Excel" button
+     * in web-app's TripDetailPage "Chi tiêu" tab / mobile-app's ExpenseListScreen). Builds a
+     * two-sheet {@code .xlsx} workbook: "Chi tiêu" (every expense, oldest first, with its
+     * split breakdown) via {@link #writeExpenseSheet}, and "Công nợ" (the same minimized
+     * settlement {@link SettlementService#settle} would return) via
+     * {@link #writeSettlementSheet} — reusing {@code SettlementService} rather than
+     * recomputing debts independently, so the export always agrees with the live settlement view.
+     *
+     * @param tripId      the trip to export
+     * @param userId      the caller's user id, from their JWT — must be a trip member
+     * @param bearerToken the caller's raw {@code Authorization} header value, forwarded to
+     *                    user-service for every display name needed in the sheets
+     * @return the {@code .xlsx} file content as raw bytes
+     * @throws com.selfutil.travelmanager.trip.exception.TripNotFoundException if the trip
+     *         doesn't exist or the caller isn't a member
+     * @throws UncheckedIOException if writing the in-memory workbook fails (should not
+     *         normally happen — no real I/O is involved, only an in-memory buffer)
+     */
     @Transactional(readOnly = true)
     public byte[] exportExcel(Long tripId, Long userId, String bearerToken) {
         Trip trip = tripAccessGuard.requireMembership(tripId, userId);
@@ -102,6 +122,13 @@ public class ExpenseExportService {
         }
     }
 
+    /**
+     * Resolves every distinct user referenced across {@code expenses} (as payer or split
+     * participant) to a sanitized display name in one pass, rather than one user-service
+     * call per expense row — the same payer/participant typically recurs across many
+     * expenses in a trip. Falls back to {@code "#<id>"} if user-service returned no summary
+     * for that id.
+     */
     private Map<Long, String> resolveDisplayNames(String bearerToken, List<Expense> expenses,
                                                     Map<Long, List<ExpenseSplit>> splitsByExpenseId) {
         Set<Long> userIds = new LinkedHashSet<>();
@@ -118,6 +145,7 @@ public class ExpenseExportService {
                 }));
     }
 
+    /** Writes the "Chi tiêu" sheet: one header row plus one row per expense (date, title, amount, currency, category label, payer, split breakdown, place name). */
     private void writeExpenseSheet(Workbook workbook, List<Expense> expenses,
                                     Map<Long, List<ExpenseSplit>> splitsByExpenseId,
                                     Map<Long, String> placeNames, Map<Long, String> displayNames) {
@@ -150,6 +178,7 @@ public class ExpenseExportService {
         }
     }
 
+    /** Renders one expense's split breakdown as {@code "Name1: amount1, Name2: amount2, ..."}, sorted by user id for deterministic output. */
     private String formatSplits(List<ExpenseSplit> splits, Map<Long, String> displayNames) {
         return splits.stream()
                 .sorted(Comparator.comparing(ExpenseSplit::getUserId))
@@ -157,6 +186,7 @@ public class ExpenseExportService {
                 .collect(Collectors.joining(", "));
     }
 
+    /** Writes the "Công nợ" sheet: one header row plus one row per minimized settlement transaction (debtor, creditor, amount). */
     private void writeSettlementSheet(Workbook workbook, SettlementResponse settlement) {
         Sheet sheet = workbook.createSheet("Công nợ");
         CellStyle headerStyle = headerStyle(workbook);
@@ -189,6 +219,10 @@ public class ExpenseExportService {
      * when the exported file is opened. Prefixing with a single quote forces Excel to treat it
      * as literal text. Applied to every user-controlled string written into a cell (expense
      * title, place name, display name from user profile).
+     *
+     * @param value the raw string to write into a cell, or {@code null}
+     * @return {@code value} unchanged, unless it starts with {@code =}, {@code +}, {@code -}
+     *         or {@code @}, in which case a leading {@code '} is prepended; {@code null}/empty pass through unchanged
      */
     private static String sanitizeForExcel(String value) {
         if (value != null && !value.isEmpty() && "=+-@".indexOf(value.charAt(0)) >= 0) {
@@ -197,6 +231,7 @@ public class ExpenseExportService {
         return value;
     }
 
+    /** Builds the bold header-row cell style shared by both sheets. */
     private CellStyle headerStyle(Workbook workbook) {
         Font boldFont = workbook.createFont();
         boldFont.setBold(true);
