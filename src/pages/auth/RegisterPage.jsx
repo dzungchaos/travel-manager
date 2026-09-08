@@ -3,6 +3,7 @@ import { Button, Card, Form, Input, Typography, message } from "antd";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { extractErrorMessage } from "../../utils/errorMessage";
+import Logo from "../../components/common/Logo";
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -24,6 +25,9 @@ export default function RegisterPage() {
   return (
     <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", padding: 16 }}>
       <Card style={{ width: 360 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
+          <Logo size={64} />
+        </div>
         <Typography.Title level={3} style={{ textAlign: "center" }}>
           Đăng ký
         </Typography.Title>

@@ -3,6 +3,7 @@ import { Button, Card, Form, Input, Result, Typography, message } from "antd";
 import { Link } from "react-router-dom";
 import * as authApi from "../../api/authApi";
 import { extractErrorMessage } from "../../utils/errorMessage";
+import Logo from "../../components/common/Logo";
 
 export default function ForgotPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
@@ -23,6 +24,9 @@ export default function ForgotPasswordPage() {
   return (
     <div style={{ display: "flex", justifyContent: "center", alignItems: "center", minHeight: "100vh", padding: 16 }}>
       <Card style={{ width: 360 }}>
+        <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}>
+          <Logo size={64} />
+        </div>
         {submitted ? (
           <Result
             status="success"

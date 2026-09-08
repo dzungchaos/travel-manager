@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { useThemeMode } from "../../context/ThemeContext";
 import { BRAND_SURFACE_DARK, BRAND_SURFACE_LIGHT } from "../../theme/brandColors";
+import Logo from "../common/Logo";
 
 const { Header: AntHeader } = Layout;
 
@@ -38,9 +39,12 @@ export default function Header() {
         borderBottom: `1px solid ${token.colorBorderSecondary}`,
       }}
     >
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        Travel Manager
-      </Typography.Title>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <Logo size={32} />
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          Travel Manager
+        </Typography.Title>
+      </div>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         <Button
           type="text"
