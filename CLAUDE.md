@@ -144,3 +144,11 @@ Trước bản này `icon.png` là icon mặc định của template Expo (còn 
 - `adaptiveIcon` giờ chỉ dùng `backgroundColor` (xanh cốm), bỏ hẳn `backgroundImage` — đơn giản hơn, không cần thêm 1 asset ảnh chỉ để tô màu phẳng.
 - **Icon app + splash là cấu hình native** (`app.json`), khác với theme/màu trong JS — đổi xong **phải build lại APK** (`eas build`), không đẩy qua `eas update` (OTA) được, xem `README.md` phần "Build APK + cập nhật OTA".
 - Đã dùng `logo.png` (bản trong suốt, không nền) hiển thị trên `LoginScreen.tsx` — ảnh JS `require()` nên phần này (khác icon/splash) đẩy được qua OTA bình thường nếu chỉnh sửa sau này.
+
+### 6.4 `DateTimePicker` trên Android: không dùng `mode="datetime"` (bổ sung 2026-09-09)
+
+`mode="datetime"` của `@react-native-community/datetimepicker` **chỉ được thư viện hỗ trợ trên iOS** (ghi rõ trong README của thư viện — Android không có dialog ngày+giờ gộp ở tầng native). `src/components/common/DateRangePicker.tsx` từng dùng component khai báo (`<DateTimePicker mode="datetime">`) cho cả 2 nền tảng — trên Android việc này **treo cứng app** (màn hình xám hoàn toàn, không back được, phải kill app), lỗi thật do người dùng phát hiện khi lọc theo khoảng ngày ở tab Chi tiêu/Địa điểm.
+
+Đã sửa theo đúng khuyến nghị của thư viện cho Android: dùng API mệnh lệnh `DateTimePickerAndroid.open()` thay vì mount component khai báo, và nối 2 dialog (ngày rồi tới giờ) thay vì xin 1 `mode` không tồn tại trên nền tảng đó. iOS vẫn giữ component khai báo với `mode="datetime"` như cũ (hoạt động đúng, thư viện hỗ trợ chính thức).
+
+**Rút ra**: `tsc` không bắt được lỗi này vì type của prop `mode` không tách theo nền tảng (không có lỗi biên dịch dù dùng sai) — khi thêm picker mới, đọc kỹ phần "chỉ hỗ trợ trên X" trong README của thư viện thay vì tin vào type hợp lệ ở TypeScript.
