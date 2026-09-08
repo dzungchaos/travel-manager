@@ -4,16 +4,19 @@ import com.selfutil.travelmanager.trip.dto.response.SettlementResponse;
 import com.selfutil.travelmanager.trip.dto.response.SettlementTransaction;
 import com.selfutil.travelmanager.trip.entity.Expense;
 import com.selfutil.travelmanager.trip.entity.ExpenseSplit;
+import com.selfutil.travelmanager.trip.entity.SettlementPayment;
 import com.selfutil.travelmanager.trip.entity.Trip;
 import com.selfutil.travelmanager.trip.entity.TripMember;
 import com.selfutil.travelmanager.trip.repository.ExpenseRepository;
 import com.selfutil.travelmanager.trip.repository.ExpenseSplitRepository;
+import com.selfutil.travelmanager.trip.repository.SettlementPaymentRepository;
 import com.selfutil.travelmanager.trip.repository.TripMemberRepository;
 import com.selfutil.travelmanager.trip.service.external.UserSummary;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -34,6 +37,7 @@ public class SettlementService {
     private final TripMemberRepository tripMemberRepository;
     private final ExpenseRepository expenseRepository;
     private final ExpenseSplitRepository expenseSplitRepository;
+    private final SettlementPaymentRepository settlementPaymentRepository;
     private final CurrencyExchangeService currencyExchangeService;
     private final UserServiceClient userServiceClient;
 
@@ -41,12 +45,14 @@ public class SettlementService {
                               TripMemberRepository tripMemberRepository,
                               ExpenseRepository expenseRepository,
                               ExpenseSplitRepository expenseSplitRepository,
+                              SettlementPaymentRepository settlementPaymentRepository,
                               CurrencyExchangeService currencyExchangeService,
                               UserServiceClient userServiceClient) {
         this.tripAccessGuard = tripAccessGuard;
         this.tripMemberRepository = tripMemberRepository;
         this.expenseRepository = expenseRepository;
         this.expenseSplitRepository = expenseSplitRepository;
+        this.settlementPaymentRepository = settlementPaymentRepository;
         this.currencyExchangeService = currencyExchangeService;
         this.userServiceClient = userServiceClient;
     }
@@ -54,18 +60,57 @@ public class SettlementService {
     @Transactional(readOnly = true)
     public SettlementResponse settle(Long tripId, Long userId, String bearerToken) {
         Trip trip = tripAccessGuard.requireMembership(tripId, userId);
-        Map<Long, BigDecimal> balances = computeBalances(trip);
-        correctRoundingResidual(balances);
+        return toResponse(trip, netTransfersOf(trip), bearerToken);
+    }
 
-        List<NetTransfer> netTransfers = netBalances(balances);
+    /**
+     * Records that {@code fromUserId} has paid {@code toUserId} (the caller) in full for
+     * their currently outstanding debt. {@code fromUserId} null confirms every debt
+     * currently owed to the caller in this trip. Returns the settlement recomputed with
+     * the new payment(s) applied.
+     */
+    @Transactional
+    public SettlementResponse confirmPayment(Long tripId, Long callerId, Long fromUserId, String bearerToken) {
+        Trip trip = tripAccessGuard.requireMembership(tripId, callerId);
+        List<NetTransfer> owedToCaller = netTransfersOf(trip).stream()
+                .filter(t -> t.toUserId().equals(callerId))
+                .filter(t -> fromUserId == null || t.fromUserId().equals(fromUserId))
+                .toList();
+
+        if (owedToCaller.isEmpty()) {
+            throw new IllegalArgumentException("Không có khoản nợ nào cần xác nhận");
+        }
+
+        Instant now = Instant.now();
+        for (NetTransfer transfer : owedToCaller) {
+            settlementPaymentRepository.save(SettlementPayment.builder()
+                    .tripId(tripId)
+                    .fromUserId(transfer.fromUserId())
+                    .toUserId(callerId)
+                    .amount(transfer.amount())
+                    .confirmedAt(now)
+                    .build());
+        }
+
+        return toResponse(trip, netTransfersOf(trip), bearerToken);
+    }
+
+    private SettlementResponse toResponse(Trip trip, List<NetTransfer> netTransfers, String bearerToken) {
         List<SettlementTransaction> transactions = netTransfers.stream()
                 .map(t -> new SettlementTransaction(
                         t.fromUserId(), displayNameOf(bearerToken, t.fromUserId()),
                         t.toUserId(), displayNameOf(bearerToken, t.toUserId()),
                         t.amount()))
                 .toList();
-
         return new SettlementResponse(trip.getDefaultCurrency(), transactions);
+    }
+
+    /** Raw expense-derived balances, netted against confirmed {@link SettlementPayment}s, then minimized. */
+    private List<NetTransfer> netTransfersOf(Trip trip) {
+        Map<Long, BigDecimal> balances = computeBalances(trip);
+        applyConfirmedPayments(trip.getId(), balances);
+        correctRoundingResidual(balances);
+        return netBalances(balances);
     }
 
     private Map<Long, BigDecimal> computeBalances(Trip trip) {
@@ -86,6 +131,21 @@ public class SettlementService {
             }
         }
         return balances;
+    }
+
+    /**
+     * A confirmed payment from X to Y is netted against each person's overall balance
+     * (X's debt shrinks, Y's credit shrinks by the same amount) rather than against a
+     * specific from/to pair in the netted transaction list — that pairing is an artifact
+     * of the greedy algorithm below and is not guaranteed to reproduce the same pairs
+     * across recomputations as expenses change, so a payment tied to a stale pair could
+     * silently stop applying. Netting at the balance level is stable regardless.
+     */
+    private void applyConfirmedPayments(Long tripId, Map<Long, BigDecimal> balances) {
+        for (SettlementPayment payment : settlementPaymentRepository.findByTripId(tripId)) {
+            balances.merge(payment.getFromUserId(), payment.getAmount(), BigDecimal::add);
+            balances.merge(payment.getToUserId(), payment.getAmount().negate(), BigDecimal::add);
+        }
     }
 
     /**

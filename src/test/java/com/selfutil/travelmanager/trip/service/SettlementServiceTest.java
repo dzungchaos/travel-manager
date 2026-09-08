@@ -1,14 +1,34 @@
 package com.selfutil.travelmanager.trip.service;
 
+import com.selfutil.travelmanager.trip.dto.response.SettlementResponse;
+import com.selfutil.travelmanager.trip.entity.Expense;
+import com.selfutil.travelmanager.trip.entity.ExpenseSplit;
+import com.selfutil.travelmanager.trip.entity.SettlementPayment;
+import com.selfutil.travelmanager.trip.entity.Trip;
+import com.selfutil.travelmanager.trip.entity.TripMember;
+import com.selfutil.travelmanager.trip.repository.ExpenseRepository;
+import com.selfutil.travelmanager.trip.repository.ExpenseSplitRepository;
+import com.selfutil.travelmanager.trip.repository.SettlementPaymentRepository;
+import com.selfutil.travelmanager.trip.repository.TripMemberRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.when;
 
+@ExtendWith(MockitoExtension.class)
 class SettlementServiceTest {
 
     @Test
@@ -117,5 +137,104 @@ class SettlementServiceTest {
             balances.put((Long) pairs[i], new BigDecimal((String) pairs[i + 1]));
         }
         return balances;
+    }
+
+    /**
+     * user2 owes user1 100.00 (user1 paid a 200.00 expense, split 100/100), via a full
+     * {@link SettlementService} instance with mocked repositories — covers
+     * {@code confirmPayment}, which the pure {@code netBalances} tests above don't reach.
+     */
+    @org.junit.jupiter.api.Nested
+    class ConfirmPaymentTest {
+
+        private static final Long TRIP_ID = 1L;
+        private static final Long DEBTOR_ID = 2L;
+        private static final Long CREDITOR_ID = 1L;
+
+        @Mock
+        private TripAccessGuard tripAccessGuard;
+        @Mock
+        private TripMemberRepository tripMemberRepository;
+        @Mock
+        private ExpenseRepository expenseRepository;
+        @Mock
+        private ExpenseSplitRepository expenseSplitRepository;
+        @Mock
+        private SettlementPaymentRepository settlementPaymentRepository;
+        @Mock
+        private CurrencyExchangeService currencyExchangeService;
+        @Mock
+        private UserServiceClient userServiceClient;
+
+        private final List<SettlementPayment> savedPayments = new ArrayList<>();
+        private SettlementService settlementService;
+
+        @BeforeEach
+        void setUp() {
+            settlementService = new SettlementService(tripAccessGuard, tripMemberRepository, expenseRepository,
+                    expenseSplitRepository, settlementPaymentRepository, currencyExchangeService, userServiceClient);
+
+            Trip trip = Trip.builder().id(TRIP_ID).defaultCurrency("VND").build();
+            lenient().when(tripAccessGuard.requireMembership(TRIP_ID, CREDITOR_ID)).thenReturn(trip);
+            lenient().when(tripAccessGuard.requireMembership(TRIP_ID, DEBTOR_ID)).thenReturn(trip);
+            lenient().when(tripMemberRepository.findByTripId(TRIP_ID)).thenReturn(List.of(
+                    TripMember.builder().tripId(TRIP_ID).userId(CREDITOR_ID).build(),
+                    TripMember.builder().tripId(TRIP_ID).userId(DEBTOR_ID).build()));
+
+            Expense expense = Expense.builder().id(10L).tripId(TRIP_ID)
+                    .amount(new BigDecimal("200.00")).currency("VND").paidBy(CREDITOR_ID).build();
+            lenient().when(expenseRepository.findByTripId(TRIP_ID)).thenReturn(List.of(expense));
+            lenient().when(expenseSplitRepository.findByExpenseId(10L)).thenReturn(List.of(
+                    ExpenseSplit.builder().expenseId(10L).userId(CREDITOR_ID).amount(new BigDecimal("100.00")).build(),
+                    ExpenseSplit.builder().expenseId(10L).userId(DEBTOR_ID).amount(new BigDecimal("100.00")).build()));
+            lenient().when(currencyExchangeService.convert(any(), any(), any())).thenAnswer(inv -> inv.getArgument(0));
+
+            lenient().when(settlementPaymentRepository.findByTripId(TRIP_ID))
+                    .thenAnswer(inv -> new ArrayList<>(savedPayments));
+            lenient().when(settlementPaymentRepository.save(any())).thenAnswer(inv -> {
+                SettlementPayment payment = inv.getArgument(0);
+                savedPayments.add(payment);
+                return payment;
+            });
+        }
+
+        @Test
+        void beforeConfirmation_settlementShowsTheDebt() {
+            SettlementResponse response = settlementService.settle(TRIP_ID, CREDITOR_ID, "Bearer token");
+
+            assertThat(response.transactions()).hasSize(1);
+            assertThat(response.transactions().get(0).fromUserId()).isEqualTo(DEBTOR_ID);
+            assertThat(response.transactions().get(0).toUserId()).isEqualTo(CREDITOR_ID);
+            assertThat(response.transactions().get(0).amount()).isEqualByComparingTo("100.00");
+        }
+
+        @Test
+        void confirmPayment_bySpecificDebtor_clearsTheDebt() {
+            SettlementResponse response =
+                    settlementService.confirmPayment(TRIP_ID, CREDITOR_ID, DEBTOR_ID, "Bearer token");
+
+            assertThat(response.transactions()).isEmpty();
+        }
+
+        @Test
+        void confirmPayment_withNullFromUserId_clearsEveryDebtOwedToCaller() {
+            SettlementResponse response = settlementService.confirmPayment(TRIP_ID, CREDITOR_ID, null, "Bearer token");
+
+            assertThat(response.transactions()).isEmpty();
+        }
+
+        @Test
+        void confirmPayment_debtorCannotConfirmTheirOwnPayment_becauseNothingIsOwedToThem() {
+            assertThatThrownBy(() -> settlementService.confirmPayment(TRIP_ID, DEBTOR_ID, CREDITOR_ID, "Bearer token"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void confirmPayment_whenNothingOwed_throws() {
+            settlementService.confirmPayment(TRIP_ID, CREDITOR_ID, DEBTOR_ID, "Bearer token");
+
+            assertThatThrownBy(() -> settlementService.confirmPayment(TRIP_ID, CREDITOR_ID, DEBTOR_ID, "Bearer token"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 }

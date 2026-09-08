@@ -182,3 +182,16 @@ Yêu cầu gốc của người dùng: nếu nhập link folder Google Drive th�
 **Đã quyết định không làm: xuất Google Sheet.** Bị chặn ban đầu vì cần tài khoản Google Cloud (service account hoặc OAuth) mà việc tạo tài khoản đó nằm ngoài khả năng của Claude Code — có chốt hướng dùng Service Account (2026-08-22 lần 1), nhưng sau đó người dùng quyết định (2026-08-22 lần 2) **không cần tính năng này nữa** — chỉ dùng Excel là đủ. Không có kế hoạch làm tiếp trừ khi người dùng yêu cầu lại.
 
 **UI**: đã thêm ở cả `web-app` (nút "Xuất Excel" trong tab Chi tiêu của `TripDetailPage`, tải file qua Blob + thẻ `<a download>`) và `mobile-app` (nút "Xuất Excel" trong `ExpenseListScreen`, tải file qua `expo-file-system` rồi mở hộp thoại chia sẻ qua `expo-sharing` — RN không có cơ chế "tải về" kiểu trình duyệt).
+
+### 7.3. Đánh dấu "đã trả nợ" (Settlement Payment) — bổ sung 2026-09-08
+
+Trước bản này, `SettlementController` chỉ có `GET` — công nợ được tính lại từ đầu mỗi lần gọi (netting thuần, không lưu trạng thái). Người dùng yêu cầu thêm khả năng đánh dấu 1 khoản nợ (hoặc toàn bộ) là "đã trả".
+
+**Vấn đề thiết kế cốt lõi**: thuật toán netting (`netBalances`) sinh ra tập giao dịch *tối giản*, không phải lịch sử nợ thật — cặp (from, to) của nó **không ổn định** giữa các lần tính lại (nếu chi tiêu thay đổi, thuật toán có thể ghép nợ theo cặp người hoàn toàn khác dù tổng nợ từng người không đổi). Vì vậy **không thể** gắn cờ "đã trả" trực tiếp lên 1 dòng giao dịch đã tính — dòng đó có thể không còn xuất hiện ở lần tính sau.
+
+**Giải pháp**: bảng mới `settlement_payment` (migration `V8`) lưu các khoản thanh toán đã xác nhận (`trip_id`, `from_user_id`, `to_user_id`, `amount`, `confirmed_at`). Khi tính công nợ, `SettlementService` **net các khoản thanh toán này vào số dư tổng của từng người** (X trả Y một khoản → cộng vào số dư X, trừ khỏi số dư Y) **trước khi** chạy thuật toán netting — không net theo cặp (from,to) cụ thể. Cách này ổn định tuyệt đối trước mọi thay đổi cách ghép cặp của thuật toán, và nếu phát sinh chi tiêu mới sau khi đã xác nhận trả, khoản nợ mới sẽ xuất hiện lại đúng bằng phần chưa trả — đã kiểm chứng qua test sống (thêm chi tiêu 60, chia 30/30 sau khi đã trả hết nợ cũ, nợ mới hiện đúng 30, không bị lẫn với khoản đã trả).
+
+- `POST /api/v1/trips/{tripId}/settlement/payments` — body `{ fromUserId? }`. `toUserId` **luôn** lấy từ JWT của người gọi, không bao giờ nhận từ client — đây chính là cơ chế đảm bảo **chỉ người được nợ (chủ nợ) mới xác nhận được**, không cần thêm tầng phân quyền riêng. Bỏ trống `fromUserId` → xác nhận **toàn bộ** khoản đang nợ người gọi trong chuyến đi đó (khớp yêu cầu "hoặc tất cả các mục"). Không có khoản nào để xác nhận → `400`.
+- Trả về `SettlementResponse` đã tính lại, để client cập nhật UI ngay không cần gọi `GET` lần nữa.
+- Không hỗ trợ trả một phần (partial payment) qua UI — mỗi lần xác nhận luôn là toàn bộ số tiền đang nợ tại thời điểm đó, giữ UX đơn giản (1 nút bấm, không cần nhập số tiền).
+- **UI**: `web-app` (nút "Đã nhận" trên từng dòng `SettlementSummary`, chỉ hiện khi `tx.toUserId === user.id`; nút "Xác nhận đã nhận tất cả" khi có ≥2 khoản) và `mobile-app` (tương tự trong `SettlementScreen`).
