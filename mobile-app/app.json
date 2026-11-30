@@ -1,0 +1,60 @@
+{
+  "expo": {
+    "name": "Travel Manager",
+    "slug": "travel-manager-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.selfutil.travelmanager",
+      "adaptiveIcon": {
+        "backgroundColor": "#6E9B4E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      "expo-sharing",
+      "expo-sqlite",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "usesCleartextTraffic": true
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain",
+          "backgroundColor": "#6E9B4E"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "606a4b91-2f9f-4c57-bf4c-002c8da26686"
+      }
+    },
+    "owner": "dungla187225",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/606a4b91-2f9f-4c57-bf4c-002c8da26686"
+    }
+  }
+}
