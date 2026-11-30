@@ -1,0 +1,24 @@
+# Optional/reference only — not used on the primary dev machine.
+#
+# PostgreSQL: shared with user-service — ONE Postgres instance for the whole system,
+# separate schema per service (schema `trip_service` here; see docs/CLAUDE.md §4.2).
+# On the primary dev machine it runs as a native Windows service on port 5433 (see
+# user-service/README.md for setup — trip-service reuses that same instance/database,
+# just a different schema).
+#
+# Redis: on the primary dev machine, Redis runs natively via a portable
+# redis-server.exe (already installed under C:\Users\dzung\tools\redis), shared with
+# user-service. This container is kept only as a fallback if you'd rather run Redis
+# via Docker instead.
+services:
+  redis:
+    image: redis:7
+    container_name: travel-manager-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - travel-manager-redis-data:/data
+
+volumes:
+  travel-manager-redis-data:
