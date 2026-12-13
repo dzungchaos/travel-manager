@@ -1,0 +1,10 @@
+# Paths Semgrep skips. (This file replaces Semgrep's built-in ignore list, so keep the basics.)
+node_modules/
+dist/
+build/
+target/
+coverage/
+.git/
+# Templates are scanned once they are copied into apps/
+templates/
+docs/

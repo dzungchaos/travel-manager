@@ -1,0 +1,25 @@
+# How pipeline/update.sh treats each file the pipeline ships. The first matching line wins.
+# Patterns work like PROTECTED_PATHS: "dir/" is a folder, "**/name" a file name anywhere.
+#
+#   replace  (every file not listed here) the pipeline's: replaced if the project hasn't changed
+#            it, otherwise merged line by line like git merge. If the changes clash, the project's
+#            file is kept and the new version saved next to it as <file>.pipeline-new.
+#   blocks   only the parts between the ai-pipeline:begin and ai-pipeline:end markers are replaced;
+#            if the project changed those too, merged like replace
+#   json     merged: the pipeline's entries are updated, entries the project added are kept
+#   lines    lines the project doesn't have yet are appended; nothing is removed
+#   seed     the project's: added when a release first ships it, never changed after that
+#
+# Files a release no longer ships are deleted, unless the project changed them.
+blocks AGENTS.md
+blocks CLAUDE.md
+json   .claude/settings.json
+lines  .gitignore
+seed   pipeline.env
+seed   pipeline/dependency-allowlist.txt
+seed   CHANGELOG.md
+seed   .semgrepignore
+seed   .squawk.toml
+seed   perf/
+seed   e2e/
+seed   k8s/

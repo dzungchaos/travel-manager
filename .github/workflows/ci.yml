@@ -1,0 +1,249 @@
+# Runs on every pull request and every push to main. The logic lives in pipeline/*.sh,
+# so GitHub, GitLab and your laptop all run exactly the same checks.
+# Branch protection requires one check only: "All checks passed".
+#
+# Third-party actions are pinned to full commit SHAs (tags can be moved by attackers,
+# as happened to trivy-action in March 2026). Dependabot keeps the pins up to date.
+name: CI
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+  # SonarQube (optional): runs only when the SONAR_TOKEN secret exists. The token itself is
+  # given only to the two SonarQube steps below, so no other step can read it.
+  SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+  SONAR_ORGANIZATION: ${{ vars.SONAR_ORGANIZATION }}
+
+jobs:
+  discover:
+    name: Discover apps
+    runs-on: ubuntu-latest
+    outputs:
+      has_java: ${{ steps.apps.outputs.has_java }}
+      has_node: ${{ steps.apps.outputs.has_node }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: apps
+        run: bash pipeline/discover-apps.sh --github-output
+
+  design:
+    name: Design docs, API contracts, DB migrations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node github:oasdiff/oasdiff
+      - name: Design docs and ADRs have the required sections and approvals
+        run: bash pipeline/check-design-docs.sh
+      - name: API contracts (Spectral + oasdiff breaking changes)
+        run: bash pipeline/check-api.sh
+      - name: PostgreSQL migrations (immutable, named right, Squawk)
+        run: bash pipeline/check-migrations.sh
+
+  quality-config:
+    name: Quality tooling configured
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash pipeline/check-quality-config.sh
+
+  java:
+    name: Java build, tests, static analysis
+    needs: discover
+    if: needs.discover.outputs.has_java == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # SonarQube needs history for new-code detection
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java grype
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gradle/caches
+          key: jvm-${{ hashFiles('**/pom.xml', '**/*.gradle*') }}
+          restore-keys: jvm-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-java-${{ github.run_id }}
+          restore-keys: grype-db-
+      - name: Build, tests, coverage, Spotless, SpotBugs + Find Security Bugs, PMD, ArchUnit
+        run: bash pipeline/check-java.sh
+      - name: CVEs in the built jars (Grype sees transitive dependencies only there)
+        run: bash pipeline/scan-grype.sh --built
+      - name: SonarQube quality gate
+        run: bash pipeline/scan-sonar.sh java
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  node:
+    name: Node lint, types, tests, build
+    needs: discover
+    if: needs.discover.outputs.has_node == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: npm-
+      - run: bash pipeline/check-node.sh
+      - name: SonarQube quality gate
+        run: bash pipeline/scan-sonar.sh node
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  mutation:
+    name: Mutation testing
+    needs: discover
+    if: needs.discover.outputs.has_java == 'true' || needs.discover.outputs.has_node == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: java node
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gradle/caches
+            ~/.npm
+          key: jvm-${{ hashFiles('**/pom.xml', '**/*.gradle*') }}
+          restore-keys: jvm-
+      - name: Restore incremental Stryker results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            **/reports/stryker-incremental.json
+          key: mutation-${{ github.sha }}
+          restore-keys: mutation-
+      - run: bash pipeline/check-mutation.sh
+
+  deps:
+    name: New dependency check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node
+      - run: bash pipeline/check-deps.sh
+
+  protected:
+    name: Protected paths and fast lane
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: bash pipeline/check-protected-paths.sh
+      - name: Fast-lane changes stay small (only with the fast-lane label)
+        run: bash pipeline/check-fast-lane.sh
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: gitleaks
+      - run: bash pipeline/scan-secrets.sh
+
+  sast:
+    name: Static security analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: python uv semgrep
+      - run: bash pipeline/scan-sast.sh
+
+  vulns:
+    name: Dependency CVEs (Trivy + Grype)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: trivy grype
+      - name: Restore the Maven repository (Trivy resolves pom.xml from it, offline)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: jvm-${{ hashFiles('**/pom.xml', '**/*.gradle*') }}
+          restore-keys: jvm-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-${{ github.run_id }}
+          restore-keys: grype-db-
+      - run: bash pipeline/scan-vulns.sh
+      - run: bash pipeline/scan-grype.sh
+
+  all-checks:
+    name: All checks passed
+    if: always()
+    needs: [discover, design, quality-config, java, node, mutation, deps, protected, secrets, sast, vulns]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any check failed or was cancelled
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$NEEDS" | jq -e 'any(.[]; .result == "failure" or .result == "cancelled")' >/dev/null; then
+            echo "::error::One or more checks failed."
+            exit 1
+          fi

@@ -1,0 +1,36 @@
+# Opens a pull request when a new release of the AI pipeline is out (README, "Pipeline updates").
+# The logic lives in pipeline/update.sh. Secrets it needs:
+#   PIPELINE_UPDATE_TOKEN  fine-grained token for this repository with read and write access to
+#                          Contents, Pull requests and Workflows. GITHUB_TOKEN can't change workflow
+#                          files, and the pull requests it opens don't start CI on their own.
+#   PIPELINE_REPO_TOKEN    fine-grained token for the pipeline repository with read-only access to
+#                          Contents; only needed while that repository is private.
+name: Pipeline update
+
+on:
+  schedule:
+    - cron: "23 5 * * 1" # Mondays 05:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline-update
+
+jobs:
+  update:
+    name: Pull request for a new pipeline release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node
+      - run: bash pipeline/update.sh --open-request
+        env:
+          GH_TOKEN: ${{ secrets.PIPELINE_UPDATE_TOKEN }}
+          PIPELINE_REPO_TOKEN: ${{ secrets.PIPELINE_REPO_TOKEN }}

@@ -1,0 +1,36 @@
+# API design rules for api/*.openapi.yaml (run by pipeline/check-api.sh). Protected: humans only.
+extends: [["spectral:oas", "recommended"]]
+
+rules:
+  # Make the most important recommended rules errors (they fail CI)
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-success-response: error
+  operation-parameters: error
+  path-params: error
+  no-$ref-siblings: error
+  path-keys-no-trailing-slash: error
+  oas3-schema: error
+  oas3-valid-schema-example: error
+  operation-description: warn
+  operation-tags: warn
+  info-contact: off
+
+  # House rules
+  paths-kebab-case:
+    description: Path segments are lowercase kebab-case, e.g. /order-items/{orderItemId}.
+    message: "{{property}} is not kebab-case."
+    severity: error
+    given: $.paths[*]~
+    then:
+      function: pattern
+      functionOptions:
+        match: "^(\\/([a-z0-9]+(-[a-z0-9]+)*|\\{[a-zA-Z][a-zA-Z0-9]*\\}))+$"
+
+  operation-security-defined:
+    description: "Every operation states its security (use `security: []` for public endpoints, on purpose)."
+    severity: warn
+    given: $.paths[*][get,put,post,patch,delete]
+    then:
+      field: security
+      function: defined

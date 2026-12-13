@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Adds this pipeline to an EXISTING repository without overwriting anything.
+# Run it from this starter folder:
+#
+#   bash pipeline/adopt.sh /path/to/existing-repo [--platform=github|gitlab|both]
+#
+# - Files that already exist in the target are never overwritten: the starter's version is
+#   saved next to them as <file>.pipeline-new for you (or your AI) to merge.
+# - Detects your apps and writes them to pipeline.env, the project's settings (review it!).
+# - Switches to "existing project" mode: only NEW findings fail the build, missing quality
+#   tooling is a warning, and mutation testing starts off (turn it on per module when ready).
+# - Records existing secrets/vulnerabilities as a baseline if the scanners are installed.
+set -euo pipefail
+
+src="$(cd "$(dirname "$0")/.." && pwd)"
+dst_arg=${1:?usage: adopt.sh /path/to/existing-repo [--platform=github|gitlab|both]}
+platform=""
+for arg in "${@:2}"; do
+  case "$arg" in
+    --platform=*) platform=${arg#*=} ;;
+    *) echo "Unknown option: $arg"; exit 2 ;;
+  esac
+done
+
+dst="$(cd "$dst_arg" && pwd)"
+[ "$src" != "$dst" ] || { echo "Target must be a different folder than this starter."; exit 1; }
+git -C "$dst" rev-parse --git-dir >/dev/null 2>&1 || { echo "$dst is not a git repository."; exit 1; }
+
+if [ -z "$platform" ]; then
+  remote=$(git -C "$dst" remote get-url origin 2>/dev/null || true)
+  case "$remote" in
+    *github.com*) platform=github ;;
+    *gitlab*) platform=gitlab ;;
+    *) platform=both ;;
+  esac
+fi
+echo "Adopting the pipeline into $dst (platform: $platform)"
+
+conflicts=""
+copied=0
+had_settings=0
+[ ! -e "$dst/pipeline.env" ] || had_settings=1
+copy_file() { # relative path
+  local rel=$1 from="$src/$1" to="$dst/$1"
+  mkdir -p "$(dirname "$to")"
+  if [ ! -e "$to" ]; then
+    cp "$from" "$to"
+    copied=$((copied + 1))
+  elif ! cmp -s "$from" "$to"; then
+    cp "$from" "$to.pipeline-new"
+    conflicts="$conflicts  $rel  ->  $rel.pipeline-new"$'\n'
+  fi
+}
+copy_tree() { # relative directory
+  local f
+  while IFS= read -r f; do copy_file "${f#"$src"/}"; done < <(find "$src/$1" -type f)
+}
+
+for f in AGENTS.md CLAUDE.md mise.toml .semgrepignore .gitattributes .aider.conf.yml \
+  .gemini/settings.json .claude/settings.json .githooks/pre-commit docs/briefs/TEMPLATE.md docs/discovery/TEMPLATE.md .zap/README.md \
+  docs/superpowers/specs/TEMPLATE.md docs/adr/TEMPLATE.md docs/adr/README.md api/README.md .spectral.yaml .squawk.toml \
+  pipeline.env; do
+  copy_file "$f"
+done
+for d in .claude/agents ai pipeline templates; do copy_tree "$d"; done
+[ -d "$dst/e2e" ] || copy_tree e2e
+[ -d "$dst/perf" ] || copy_tree perf
+
+if [ "$platform" = github ] || [ "$platform" = both ]; then
+  copy_tree .github
+fi
+if [ "$platform" = gitlab ] || [ "$platform" = both ]; then
+  copy_file .gitlab-ci.yml
+  copy_tree .gitlab
+fi
+
+if [ -d "$dst/k8s" ]; then
+  echo "Note: $dst/k8s already exists, so the starter's k8s/ was not copied. Adapt pipeline/deploy.sh or keep your own deployment."
+else
+  copy_tree k8s
+fi
+
+# .gitignore: append the lines that are missing
+touch "$dst/.gitignore"
+added_ignores=0
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  case "$line" in \#*) continue ;; esac
+  if ! grep -qxF "$line" "$dst/.gitignore"; then
+    [ "$added_ignores" -eq 0 ] && printf '\n# Added by ai-pipeline adopt.sh\n' >>"$dst/.gitignore"
+    echo "$line" >>"$dst/.gitignore"
+    added_ignores=$((added_ignores + 1))
+  fi
+done <"$src/.gitignore"
+
+# Detect apps: every folder (up to 3 levels deep) with a build file. A Java project inside
+# another Java project is a module of it, not a separate app. Test suites (e2e/) and the
+# starter's own folders are not apps.
+is_java_dir() { [ -f "$dst/$1/pom.xml" ] || [ -f "$dst/$1/build.gradle" ] || [ -f "$dst/$1/build.gradle.kts" ]; }
+under() { # is $1 inside folder $2 ?
+  [ "$1" != "$2" ] && { [ "$2" = "." ] || case "$1/" in "$2"/*) true ;; *) false ;; esac; }
+}
+apps=""
+java_dirs=""
+while IFS= read -r dir; do
+  if is_java_dir "$dir"; then
+    module=0
+    for j in $java_dirs; do under "$dir" "$j" && module=1; done
+    [ "$module" -eq 1 ] && continue
+    java_dirs="$java_dirs $dir"
+  fi
+  if [ "$dir" = "." ]; then base=$(basename "$dst"); else base=$(basename "$dir"); fi
+  name=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-40)
+  apps="$apps $name=$dir"
+done < <(find "$dst" -maxdepth 3 \( -name node_modules -o -name target -o -name build -o -name dist -o -name .git \
+  -o -path "$dst/e2e" -o -path "$dst/perf" -o -path "$dst/templates" \) -prune -o \
+  \( -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name package.json \) -print |
+  sed -e "s|^$dst/||" -e 's|/[^/]*$||' -e 's|^[^/]*\.[a-z]*$|.|' | sort -u)
+apps=${apps# }
+
+# Project settings: the detected apps, and existing-project mode.
+if [ "$had_settings" -eq 0 ]; then
+  cat >>"$dst/pipeline.env" <<EOF
+
+# Written by pipeline/adopt.sh: this project's apps, and "existing project" mode (only new
+# findings fail, missing quality tooling is a warning, mutation testing off until you turn it on).
+APPS="\${APPS:-$apps}"
+NODE_MISSING_SCRIPT="\${NODE_MISSING_SCRIPT:-warn}"
+SAST_NEW_FINDINGS_ONLY="\${SAST_NEW_FINDINGS_ONLY:-true}"
+QUALITY_CONFIG_MISSING="\${QUALITY_CONFIG_MISSING:-warn}"
+MUTATION_TESTING="\${MUTATION_TESTING:-false}"
+EOF
+fi
+
+echo
+echo "Copied $copied file(s); appended $added_ignores line(s) to .gitignore."
+echo "Detected apps (edit APPS in pipeline.env if this is wrong):"
+for a in $apps; do echo "  $a"; done
+[ -n "$apps" ] || echo "  (none found: set APPS in pipeline.env)"
+[ "$had_settings" -eq 0 ] || echo "pipeline.env already existed, so it wasn't changed: check that APPS lists these apps."
+if [ -n "$conflicts" ]; then
+  echo
+  echo "These files already existed. Merge the starter's version by hand (or ask your AI), then delete the .pipeline-new file:"
+  printf '%s' "$conflicts"
+fi
+
+echo
+if command -v gitleaks >/dev/null && command -v trivy >/dev/null && command -v grype >/dev/null && command -v jq >/dev/null; then
+  echo "Recording existing secrets and vulnerabilities as a baseline..."
+  bash "$dst/pipeline/baseline.sh" || echo "Baseline failed: run 'bash pipeline/baseline.sh' in the target later."
+else
+  echo "Scanners not installed yet: after bootstrap, run 'bash pipeline/baseline.sh' in the target."
+fi
+
+cat <<EOF
+
+Next steps in $dst:
+  1. Run pipeline/bootstrap.sh (or bootstrap.ps1 on Windows).
+  2. Fill in the project section of AGENTS.md: architecture, modules, build commands.
+     Tip: in Claude Code, run /init and ask it to merge the result into AGENTS.md.
+  3. Review pipeline.env (APPS) and run: bash pipeline/discover-apps.sh
+  4. Run: bash pipeline/check-all.sh
+  5. Commit on a branch (protected files need: PIPELINE_ALLOW_PROTECTED=1 git commit ...),
+     open a pull/merge request, and add the '${APPROVAL_LABEL:-infra-approved}' label.
+EOF

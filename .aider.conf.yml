@@ -1,0 +1,3 @@
+# Aider: load the shared rules for every session (read-only).
+read:
+  - AGENTS.md

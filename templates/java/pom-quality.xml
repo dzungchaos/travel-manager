@@ -1,0 +1,165 @@
+<!--
+  Quality plugins for Java apps built with Maven. Copy the <properties>, <dependencies> and
+  <build><plugins> parts below into the app's pom.xml (merge with what is already there).
+
+  VERSIONS: the latest releases on Maven Central (https://central.sonatype.com), checked on
+  2026-12-12. When you scaffold an app, check for newer releases there (never guess: Maven fails
+  on versions that don't exist). Dependabot (maven) keeps them current afterwards. Use versions
+  that support the Java version in mise.toml.
+
+  `./mvnw verify` (pipeline/check-java.sh) then runs:
+    tests (incl. ArchUnit), Spotless format check, JaCoCo >= 80% line coverage,
+    SpotBugs + Find Security Bugs, PMD.
+  Mutation testing (PIT) is slower and runs separately: pipeline/check-mutation.sh.
+  pipeline/check-quality-config.sh fails CI if any of these plugins is missing.
+-->
+<project>
+  <properties>
+    <spotless.version>3.12.0</spotless.version>
+    <jacoco.version>0.8.16</jacoco.version>
+    <spotbugs-plugin.version>4.10.5.0</spotbugs-plugin.version>
+    <findsecbugs.version>1.14.0</findsecbugs.version>
+    <pmd-plugin.version>3.28.0</pmd-plugin.version>
+    <pitest.version>1.30.2</pitest.version>
+    <pitest-junit5.version>1.2.3</pitest-junit5.version>
+    <archunit.version>1.5.1</archunit.version>
+  </properties>
+
+  <dependencies>
+    <!-- Architecture rules as unit tests: see templates/java/ArchitectureTest.java -->
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+      <version>${archunit.version}</version>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- Formatting: `./mvnw spotless:apply` fixes it, `verify` checks it -->
+      <plugin>
+        <groupId>com.diffplug.spotless</groupId>
+        <artifactId>spotless-maven-plugin</artifactId>
+        <version>${spotless.version}</version>
+        <configuration>
+          <java>
+            <palantirJavaFormat/>
+            <removeUnusedImports/>
+          </java>
+        </configuration>
+        <executions>
+          <execution>
+            <goals><goal>check</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- Coverage: `verify` fails below 80% line coverage. Never lower it. -->
+      <plugin>
+        <groupId>org.jacoco</groupId>
+        <artifactId>jacoco-maven-plugin</artifactId>
+        <version>${jacoco.version}</version>
+        <executions>
+          <execution>
+            <id>prepare-agent</id>
+            <goals><goal>prepare-agent</goal></goals>
+          </execution>
+          <execution>
+            <id>report</id>
+            <phase>verify</phase>
+            <goals><goal>report</goal></goals>
+          </execution>
+          <execution>
+            <id>check</id>
+            <goals><goal>check</goal></goals>
+            <configuration>
+              <rules>
+                <rule>
+                  <element>BUNDLE</element>
+                  <limits>
+                    <limit>
+                      <counter>LINE</counter>
+                      <value>COVEREDRATIO</value>
+                      <minimum>0.80</minimum>
+                    </limit>
+                  </limits>
+                </rule>
+              </rules>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- Bug patterns, plus security bugs from Find Security Bugs (injection, crypto, XSS, ...) -->
+      <plugin>
+        <groupId>com.github.spotbugs</groupId>
+        <artifactId>spotbugs-maven-plugin</artifactId>
+        <version>${spotbugs-plugin.version}</version>
+        <configuration>
+          <effort>Max</effort>
+          <threshold>Medium</threshold>
+          <plugins>
+            <plugin>
+              <groupId>com.h3xstream.findsecbugs</groupId>
+              <artifactId>findsecbugs-plugin</artifactId>
+              <version>${findsecbugs.version}</version>
+            </plugin>
+          </plugins>
+        </configuration>
+        <executions>
+          <execution>
+            <goals><goal>check</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- PMD: common bad practices and error-prone code -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-pmd-plugin</artifactId>
+        <version>${pmd-plugin.version}</version>
+        <configuration>
+          <rulesets>
+            <ruleset>/rulesets/java/quickstart.xml</ruleset>
+          </rulesets>
+          <!-- Spring Boot's main class: PMD's UseUtilityClass flags it, but Spring must instantiate it -->
+          <excludes>
+            <exclude>**/*Application.java</exclude>
+          </excludes>
+          <printFailingErrors>true</printFailingErrors>
+          <failOnViolation>true</failOnViolation>
+        </configuration>
+        <executions>
+          <execution>
+            <goals><goal>check</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- Mutation testing: run by pipeline/check-mutation.sh, not by `verify` -->
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>${pitest.version}</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>${pitest-junit5.version}</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <!-- At least 70% of mutants must be killed by the tests. Never lower it. -->
+          <mutationThreshold>70</mutationThreshold>
+          <timestampedReports>false</timestampedReports>
+          <outputFormats>
+            <format>HTML</format>
+            <format>XML</format>
+          </outputFormats>
+          <!-- No incremental analysis: since PIT 1.23.0 it needs a separate history plugin. -->
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>

@@ -1,0 +1,81 @@
+# Promotes images that were already built, scanned and deployed to staging. Never rebuilds.
+#
+# Runs only when a human starts it (Actions > "Deploy to production" > "Run workflow").
+# That manual start IS the production approval gate, and it works on every GitHub plan.
+name: Deploy to production
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full commit SHA to promote (must already be on staging). Empty = latest commit on main.
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Deploy to production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+      actions: read # to check the staging run of this commit
+    # Optional on GitHub Pro/Team/Enterprise: deployment history. See README "GitHub plan limits".
+    # environment: production
+    steps:
+      - id: sha
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          sha="${INPUT_SHA:-$GITHUB_SHA}"
+          if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::'$sha' is not a full 40-character commit SHA."
+            exit 1
+          fi
+          echo "value=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.sha.outputs.value }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Commit must be on main
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+        run: git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main."; exit 1; }
+      - name: Staging must have passed for this commit (deploy, end-to-end, performance, ZAP scan)
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-staging.yml --commit "$SHA" \
+            --status success --limit 1 --json databaseId --jq 'length')
+          if [ "$passed" != "1" ]; then
+            echo "::error::No successful 'Deploy to staging' run for $SHA. Fix staging first."
+            exit 1
+          fi
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: kubectl trivy
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Images for this commit must exist and pass the scan
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+        run: bash pipeline/scan-images.sh "$SHA"
+      - name: Deploy, wait for rollout, smoke test
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_PRODUCTION }}
+          SMOKE_URLS: ${{ vars.PRODUCTION_SMOKE_URLS }}
+        run: bash pipeline/deploy.sh production "$SHA"
