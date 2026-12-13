@@ -1,5 +1,6 @@
 package com.selfutil.travelmanager.trip.service;
 
+import com.selfutil.travelmanager.trip.config.CurrencyExchangeProperties;
 import com.selfutil.travelmanager.trip.dto.response.SettlementResponse;
 import com.selfutil.travelmanager.trip.entity.Expense;
 import com.selfutil.travelmanager.trip.entity.ExpenseSplit;
@@ -24,6 +25,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
@@ -235,6 +237,63 @@ class SettlementServiceTest {
 
             assertThatThrownBy(() -> settlementService.confirmPayment(TRIP_ID, CREDITOR_ID, DEBTOR_ID, "Bearer token"))
                     .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    /**
+     * Characterization test with the real {@link StaticCurrencyExchangeService}: a 100,000 VND
+     * expense in a USD trip, paid by user 1 and split equally between users 1-3 the way
+     * {@code ExpenseService} splits it (33,333.34 / 33,333.33 / 33,333.33). The total converts
+     * to 4.00 USD, but each share rounds to 1.33, so the balances (+2.67, -1.33, -1.33) are a
+     * cent off zero and user 1 is paid back 2.66 in total, one cent less than their balance.
+     */
+    @org.junit.jupiter.api.Nested
+    class MixedCurrencyTest {
+
+        private static final Long TRIP_ID = 1L;
+
+        @Mock
+        private TripAccessGuard tripAccessGuard;
+        @Mock
+        private TripMemberRepository tripMemberRepository;
+        @Mock
+        private ExpenseRepository expenseRepository;
+        @Mock
+        private ExpenseSplitRepository expenseSplitRepository;
+        @Mock
+        private SettlementPaymentRepository settlementPaymentRepository;
+        @Mock
+        private UserServiceClient userServiceClient;
+
+        @Test
+        void settle_vndExpenseInUsdTrip_convertsTotalAndSharesSeparately() {
+            var currencyExchangeService = new StaticCurrencyExchangeService(new CurrencyExchangeProperties(Map.of(
+                    "VND", new BigDecimal("1"),
+                    "USD", new BigDecimal("25000"))));
+            var settlementService = new SettlementService(tripAccessGuard, tripMemberRepository, expenseRepository,
+                    expenseSplitRepository, settlementPaymentRepository, currencyExchangeService, userServiceClient);
+
+            Trip trip = Trip.builder().id(TRIP_ID).defaultCurrency("USD").build();
+            when(tripAccessGuard.requireMembership(TRIP_ID, 1L)).thenReturn(trip);
+            when(tripMemberRepository.findByTripId(TRIP_ID)).thenReturn(List.of(
+                    TripMember.builder().tripId(TRIP_ID).userId(1L).build(),
+                    TripMember.builder().tripId(TRIP_ID).userId(2L).build(),
+                    TripMember.builder().tripId(TRIP_ID).userId(3L).build()));
+            when(expenseRepository.findByTripId(TRIP_ID)).thenReturn(List.of(Expense.builder().id(10L).tripId(TRIP_ID)
+                    .amount(new BigDecimal("100000.00")).currency("VND").paidBy(1L).build()));
+            when(expenseSplitRepository.findByExpenseId(10L)).thenReturn(List.of(
+                    ExpenseSplit.builder().expenseId(10L).userId(1L).amount(new BigDecimal("33333.34")).build(),
+                    ExpenseSplit.builder().expenseId(10L).userId(2L).amount(new BigDecimal("33333.33")).build(),
+                    ExpenseSplit.builder().expenseId(10L).userId(3L).amount(new BigDecimal("33333.33")).build()));
+
+            SettlementResponse response = settlementService.settle(TRIP_ID, 1L, "Bearer token");
+
+            assertThat(response.currency()).isEqualTo("USD");
+            assertThat(response.transactions())
+                    .extracting(t -> t.fromUserId(), t -> t.toUserId(), t -> t.amount())
+                    .containsExactly(
+                            tuple(2L, 1L, new BigDecimal("1.33")),
+                            tuple(3L, 1L, new BigDecimal("1.33")));
         }
     }
 }
