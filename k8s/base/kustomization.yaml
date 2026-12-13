@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# One entry per app folder in k8s/base/ (copied from templates/k8s/).
+# Example:
+# resources:
+#   - orders-api
+#   - web
+resources: []

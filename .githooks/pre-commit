@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Blocks commits that change protected paths (PROTECTED_PATHS in pipeline/config.env), whatever
+# AI tool or person makes them. A human who really means it can run:
+#   Git Bash / macOS / Linux:  PIPELINE_ALLOW_PROTECTED=1 git commit ...
+#   PowerShell:                $env:PIPELINE_ALLOW_PROTECTED=1; git commit ...; Remove-Item Env:PIPELINE_ALLOW_PROTECTED
+# Enabled by pipeline/bootstrap (git config core.hooksPath .githooks).
+set -euo pipefail
+
+[ "${PIPELINE_ALLOW_PROTECTED:-}" = 1 ] && exit 0
+git rev-parse -q --verify HEAD >/dev/null || exit 0 # first commit of a new repo
+
+root=$(git rev-parse --show-toplevel)
+[ -f "$root/pipeline/lib.sh" ] || exit 0
+# shellcheck source=/dev/null
+. "$root/pipeline/lib.sh"
+
+hits=""
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  if path_matches "$file" "$PROTECTED_PATHS"; then hits="$hits  $file"$'\n'; fi
+done < <(git diff --cached --name-only)
+
+[ -z "$hits" ] && exit 0
+
+echo "Commit blocked: these files are protected (pipeline/config.env > PROTECTED_PATHS):" >&2
+printf '%s' "$hits" >&2
+echo "AI agents must not change them. A human can override with PIPELINE_ALLOW_PROTECTED=1 (see this hook's header)." >&2
+exit 1

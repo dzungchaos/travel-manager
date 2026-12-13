@@ -1,0 +1,64 @@
+# Copy templates/k8s/ to k8s/base/<app-name>/ and replace:
+#   APP_NAME           -> the app folder name, e.g. orders-api
+#   HEALTH_PATH_LIVE   -> Spring Boot: /actuator/health/liveness   Node: /healthz   Web: /healthz
+#   HEALTH_PATH_READY  -> Spring Boot: /actuator/health/readiness  Node: /readyz    Web: /healthz
+# Java apps usually need more memory: requests 512Mi, limits 1Gi.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: APP_NAME
+  labels:
+    app.kubernetes.io/name: APP_NAME
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: APP_NAME
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: APP_NAME
+    spec:
+      imagePullSecrets:
+        - name: registry-pull # image pull secret, see README
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: APP_NAME
+          # Replaced at deploy time with <registry>/APP_NAME:<commit-sha> (pipeline/render-manifests.sh)
+          image: APP_NAME
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: HEALTH_PATH_READY
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: HEALTH_PATH_LIVE
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}

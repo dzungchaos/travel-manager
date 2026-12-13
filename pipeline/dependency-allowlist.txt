@@ -1,0 +1,6 @@
+# npm packages a human has checked and approved even though the new-dependency check
+# flagged them (too new, few downloads, or installed from git/URL instead of the registry).
+# One package name per line. Add a comment saying who approved it and why.
+#
+# Example:
+# @my-company/internal-ui   # approved by Dung 2026-12-10, our private package

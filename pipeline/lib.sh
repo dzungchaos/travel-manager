@@ -1,0 +1,176 @@
+#!/usr/bin/env bash
+# Shared helpers for the pipeline scripts. Source it; don't run it.
+# Works with bash 3.2+ (macOS default), Linux, Git Bash on Windows, GitHub Actions and GitLab CI.
+set -euo pipefail
+
+PIPELINE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$PIPELINE_DIR/.." && pwd)"
+cd "$REPO_ROOT"
+
+# shellcheck source=pipeline/config.env
+. "$PIPELINE_DIR/config.env"
+
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+  CI_PLATFORM=github
+elif [ -n "${GITLAB_CI:-}" ]; then
+  CI_PLATFORM=gitlab
+else
+  CI_PLATFORM=local
+fi
+export CI_PLATFORM
+
+info() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+warn() {
+  if [ "$CI_PLATFORM" = github ]; then echo "::warning::$*"; else printf '\033[1;33mWARNING:\033[0m %s\n' "$*"; fi
+}
+fail() {
+  if [ "$CI_PLATFORM" = github ]; then echo "::error::$*"; else printf '\033[1;31mERROR:\033[0m %s\n' "$*" >&2; fi
+  exit 1
+}
+has() { command -v "$1" >/dev/null 2>&1; }
+
+# A missing optional tool: skip locally, fail in CI (CI must always run every gate).
+missing_tool() {
+  if [ "$CI_PLATFORM" = local ]; then
+    warn "$1 is not installed: skipping. Run pipeline/bootstrap.sh (or .ps1) to install it."
+    exit 0
+  fi
+  fail "$1 is not installed on this runner."
+}
+
+valid_name() { printf '%s' "$1" | grep -Eq '^[a-z0-9][a-z0-9-]{0,40}$'; }
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+# Prints one "name path" line per app (see APPS in pipeline/config.env).
+app_list() {
+  local pair name path dir
+  if [ -n "${APPS:-}" ]; then
+    for pair in $APPS; do
+      name=${pair%%=*}
+      path=${pair#*=}
+      valid_name "$name" || fail "Invalid app name '$name' in pipeline.env (lowercase, digits, dashes)."
+      [ -d "$path" ] || fail "App '$name': folder '$path' does not exist."
+      echo "$name $path"
+    done
+  else
+    for dir in apps/*/; do
+      [ -d "$dir" ] || continue
+      name=$(basename "$dir")
+      valid_name "$name" || fail "Invalid app folder 'apps/$name' (lowercase, digits, dashes)."
+      echo "$name ${dir%/}"
+    done
+  fi
+}
+
+java_tool() {
+  if [ -f "$1/pom.xml" ]; then
+    echo maven
+  elif [ -f "$1/build.gradle" ] || [ -f "$1/build.gradle.kts" ]; then
+    echo gradle
+  fi
+  return 0
+}
+
+# Target branch of the current pull/merge request; empty when not in one.
+# Locally, set BASE_BRANCH=main to compare against a branch.
+pr_base_branch() {
+  case "$CI_PLATFORM" in
+    github)
+      if [ "${GITHUB_EVENT_NAME:-}" = pull_request ]; then echo "${GITHUB_BASE_REF:-}"; fi
+      ;;
+    gitlab) echo "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME:-}" ;;
+    local) echo "${BASE_BRANCH:-}" ;;
+  esac
+  return 0
+}
+
+# Commit where the current branch left its PR/MR target; empty when not in a PR/MR.
+pr_merge_base() {
+  local branch
+  branch=$(pr_base_branch)
+  [ -n "$branch" ] || return 0
+  if ! git rev-parse --verify -q "origin/$branch" >/dev/null; then
+    git fetch -q origin "$branch:refs/remotes/origin/$branch" 2>/dev/null || true
+  fi
+  if git rev-parse --verify -q "origin/$branch" >/dev/null; then
+    git merge-base "origin/$branch" HEAD 2>/dev/null || true
+  fi
+  return 0
+}
+
+# Labels on the current PR/MR, comma-separated. Locally, set PR_LABELS to try a check with labels.
+pr_labels() {
+  case "$CI_PLATFORM" in
+    github) echo "${PR_LABELS:-}" ;; # set by the workflow
+    gitlab) echo "${CI_MERGE_REQUEST_LABELS:-}" ;;
+    local) echo "${PR_LABELS:-}" ;;
+  esac
+  return 0
+}
+
+image_prefix() {
+  if [ -n "${IMAGE_PREFIX:-}" ]; then
+    echo "$IMAGE_PREFIX"
+  elif [ "$CI_PLATFORM" = github ]; then
+    echo "ghcr.io/$(lower "${GITHUB_REPOSITORY:?}")"
+  elif [ "$CI_PLATFORM" = gitlab ]; then
+    echo "${CI_REGISTRY_IMAGE:?}"
+  else
+    echo "local/$(lower "$(basename "$REPO_ROOT")")"
+  fi
+}
+
+valid_sha() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$'; }
+
+# path_matches <file> <space-separated patterns>: "dir/" = folder prefix, "**/name" = file with
+# that name anywhere, anything else = exact path. (read -a avoids shell globbing of the patterns.)
+path_matches() {
+  local file=$1 p name patterns
+  read -r -a patterns <<<"$2"
+  for p in ${patterns[@]+"${patterns[@]}"}; do
+    case "$p" in
+      '**/'*)
+        name=${p#'**/'}
+        case "$file" in "$name" | */"$name") return 0 ;; esac
+        ;;
+      */) case "$file" in "$p"*) return 0 ;; esac ;;
+      *) [ "$file" = "$p" ] && return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Installs a Node app's dependencies from its lockfile (run inside the app folder).
+# Sets NODE_PM to npm, pnpm or yarn.
+node_install() {
+  if [ -f pnpm-lock.yaml ]; then
+    NODE_PM=pnpm
+    if ! has pnpm && has corepack; then corepack enable >/dev/null 2>&1 || true; fi
+    has pnpm || fail "pnpm is required by $(pwd) but not installed. Add it to mise.toml."
+    pnpm install --frozen-lockfile
+  elif [ -f yarn.lock ]; then
+    NODE_PM=yarn
+    if ! has yarn && has corepack; then corepack enable >/dev/null 2>&1 || true; fi
+    has yarn || fail "yarn is required by $(pwd) but not installed. Add it to mise.toml."
+    yarn install --immutable 2>/dev/null || yarn install --frozen-lockfile
+  elif [ -f package-lock.json ]; then
+    NODE_PM=npm
+    npm ci
+  else
+    fail "$(pwd) has no lockfile. Commit package-lock.json (or pnpm-lock.yaml / yarn.lock)."
+  fi
+}
+
+# Runs a binary installed in the app's node_modules with the app's package manager.
+node_bin() {
+  case "$NODE_PM" in
+    npm) npx --no-install "$@" ;;
+    pnpm) pnpm exec "$@" ;;
+    yarn) yarn "$@" ;;
+  esac
+}
+
+# Reports a missing quality setup: fails (new projects) or warns (existing projects).
+quality_gap() {
+  if [ "${QUALITY_CONFIG_MISSING:-fail}" = warn ]; then warn "$*"; else fail "$*"; fi
+}

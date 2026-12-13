@@ -1,0 +1,11 @@
+# Copy to apps/<app>/.dockerignore
+.git
+node_modules
+dist
+coverage
+target
+build
+.gradle
+.env
+.env.*
+*.log

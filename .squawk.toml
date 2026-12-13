@@ -1,0 +1,7 @@
+# Squawk: lints new PostgreSQL migrations for changes that lock tables or break running code
+# (run by pipeline/check-migrations.sh). Protected: humans only.
+# All rules are on. To turn one off, add it here with a comment saying why, e.g.:
+# excluded_rules = [
+#   "prefer-text-field",  # we use varchar(n) for <reason>
+# ]
+excluded_rules = []

@@ -1,0 +1,137 @@
+# After CI passes on main: build images -> push to GHCR -> scan -> deploy to staging -> smoke test.
+name: Deploy to staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build, push & scan images
+    # Manual run, or CI succeeded for a push to main (not for a PR).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      sha: ${{ steps.sha.outputs.value }}
+    steps:
+      - id: sha
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: echo "value=${RUN_SHA:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.sha.outputs.value }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: trivy
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+        run: bash pipeline/build-images.sh "$SHA" push
+      - name: Scan images
+        env:
+          SHA: ${{ steps.sha.outputs.value }}
+        run: bash pipeline/scan-images.sh "$SHA"
+
+  deploy:
+    name: Deploy to staging
+    needs: build
+    runs-on: ubuntu-latest
+    # Optional on GitHub Pro/Team/Enterprise: deployment history. See README "GitHub plan limits".
+    # environment: staging
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: kubectl
+      - name: Deploy, wait for rollout, smoke test
+        env:
+          SHA: ${{ needs.build.outputs.sha }}
+          KUBE_CONFIG: ${{ secrets.KUBE_CONFIG_STAGING }}
+          SMOKE_URLS: ${{ vars.STAGING_SMOKE_URLS }}
+        run: bash pipeline/deploy.sh staging "$SHA"
+
+  e2e:
+    name: End-to-end tests on staging
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: node
+      - name: Playwright
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: bash pipeline/test-e2e.sh "$STAGING_URL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-report
+          path: e2e/playwright-report/
+          retention-days: 14
+
+  perf:
+    name: Performance check on staging (k6)
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: k6
+      - name: k6 against perf/thresholds.json
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: bash pipeline/test-performance.sh "$STAGING_URL"
+
+  dast:
+    name: Security scan of staging (OWASP ZAP)
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - name: ZAP baseline scan
+        env:
+          STAGING_URL: ${{ vars.STAGING_URL }}
+        run: bash pipeline/scan-dast.sh "$STAGING_URL"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: zap-report
+          path: zap/
+          if-no-files-found: ignore
+          retention-days: 14

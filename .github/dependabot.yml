@@ -1,0 +1,41 @@
+version: 2
+updates:
+  # Each entry waits 14 days before proposing a new release, because brand-new releases can be
+  # malicious or broken. Security updates ignore the cooldown, so CVE fixes still arrive at once.
+
+  # Keeps the SHA-pinned actions in .github/workflows up to date (weekly PRs).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  # End-to-end test dependencies (Playwright)
+  - package-ecosystem: npm
+    directory: /e2e
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  # Uncomment these once apps/ contains your first app of each kind.
+  # Maven updates also keep the quality plugins (templates/java/pom-quality.xml) current.
+  # - package-ecosystem: npm
+  #   directories: ["/apps/*"]
+  #   schedule:
+  #     interval: weekly
+  #   cooldown:
+  #     default-days: 14
+  # - package-ecosystem: maven
+  #   directories: ["/apps/*"]
+  #   schedule:
+  #     interval: weekly
+  #   cooldown:
+  #     default-days: 14
+  # - package-ecosystem: docker
+  #   directories: ["/apps/*"]
+  #   schedule:
+  #     interval: weekly
+  #   cooldown:
+  #     default-days: 14

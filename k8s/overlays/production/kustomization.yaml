@@ -1,0 +1,21 @@
+# Humans only: AI agents are denied edit access to this folder.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: myapp-production # TODO: your production namespace (must already exist)
+
+resources:
+  - ../../base
+
+labels:
+  - pairs:
+      app.kubernetes.io/environment: production
+
+# Run at least 2 replicas of every app in production.
+patches:
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2

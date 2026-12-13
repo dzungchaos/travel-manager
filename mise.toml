@@ -1,0 +1,24 @@
+# Tool versions for every machine and every CI runner: the single source of truth.
+# Install everything with `mise install` (pipeline/bootstrap.sh or bootstrap.ps1 does it for you).
+# Humans only: AI agents may not edit this file.
+
+[tools]
+# Runtimes
+java = "temurin-25"
+node = "24"
+python = "3.13" # used by semgrep and by the Java language server (jdtls)
+uv = "latest"   # lets mise install Python tools such as semgrep
+
+# CLI helpers
+jq = "latest"
+kubectl = "latest"
+k6 = "2.4.0"                          # performance tests (perf/)
+"github:oasdiff/oasdiff" = "1.42.0"   # breaking-change check for API contracts (api/)
+github-cli = "latest"
+glab = "latest"
+
+# Security scanners: pinned exactly, because they are quality gates
+gitleaks = "8.30.1"
+trivy = "0.77.0"
+grype = "0.122.1"
+semgrep = "1.189.0"
