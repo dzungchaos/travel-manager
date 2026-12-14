@@ -6,6 +6,8 @@
 #
 # - Files that already exist in the target are never overwritten: the starter's version is
 #   saved next to them as <file>.pipeline-new for you (or your AI) to merge.
+# - Stages the starter's executable files (the git hook) as executable in git, which git on
+#   Windows doesn't do by itself.
 # - Detects your apps and writes them to pipeline.env, the project's settings (review it!).
 # - Switches to "existing project" mode: only NEW findings fail the build, missing quality
 #   tooling is a warning, and mutation testing starts off (turn it on per module when ready).
@@ -40,6 +42,9 @@ conflicts=""
 copied=0
 had_settings=0
 [ ! -e "$dst/pipeline.env" ] || had_settings=1
+# The starter's executable files, as git records them (Git Bash can't tell from the disk).
+executables=$'\n'$(git -C "$src" ls-files -s 2>/dev/null | awk -F '\t' '/^100755 / { print $2 }' || true)$'\n'
+staged=""
 copy_file() { # relative path
   local rel=$1 from="$src/$1" to="$dst/$1"
   mkdir -p "$(dirname "$to")"
@@ -49,7 +54,18 @@ copy_file() { # relative path
   elif ! cmp -s "$from" "$to"; then
     cp "$from" "$to.pipeline-new"
     conflicts="$conflicts  $rel  ->  $rel.pipeline-new"$'\n'
+    return 0
   fi
+  keep_executable "$rel"
+}
+# The target's copy of an executable file (e.g. the git hook, which git skips otherwise) is
+# executable in git too: git on Windows (core.filemode=false) would commit it without the mode.
+keep_executable() { # relative path
+  case "$executables" in *$'\n'"$1"$'\n'*) ;; *) return 0 ;; esac
+  [ "$(git -C "$dst" ls-files -s -- "$1" | cut -c1-6)" != 100755 ] || return 0
+  chmod +x "$dst/$1"
+  git -C "$dst" add --chmod=+x -- "$1"
+  staged="$staged  $1"$'\n'
 }
 copy_tree() { # relative directory
   local f
@@ -138,6 +154,10 @@ echo "Detected apps (edit APPS in pipeline.env if this is wrong):"
 for a in $apps; do echo "  $a"; done
 [ -n "$apps" ] || echo "  (none found: set APPS in pipeline.env)"
 [ "$had_settings" -eq 0 ] || echo "pipeline.env already existed, so it wasn't changed: check that APPS lists these apps."
+if [ -n "$staged" ]; then
+  echo "Staged in git as executable, as in the starter:"
+  printf '%s' "$staged"
+fi
 if [ -n "$conflicts" ]; then
   echo
   echo "These files already existed. Merge the starter's version by hand (or ask your AI), then delete the .pipeline-new file:"
