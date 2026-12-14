@@ -13,6 +13,7 @@
 # Files a release no longer ships are deleted, unless the project changed them.
 blocks AGENTS.md
 blocks CLAUDE.md
+blocks .github/dependabot.yml
 json   .claude/settings.json
 lines  .gitignore
 seed   pipeline.env

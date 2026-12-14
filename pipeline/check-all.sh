@@ -3,6 +3,7 @@
 #   bash pipeline/check-all.sh
 # PR-only checks compare your branch with origin/main (override: BASE_BRANCH=develop).
 # Fast-lane change: PR_LABELS=fast-lane bash pipeline/check-all.sh
+# Uses the tool versions in mise.toml (through mise), whatever else is on your PATH.
 # Tools that are not installed are skipped with a warning; CI never skips.
 # SonarQube runs only if SONAR_TOKEN is set. E2E, performance and DAST need a running system:
 #   bash pipeline/test-e2e.sh http://localhost:8080   /   bash pipeline/test-performance.sh <url>

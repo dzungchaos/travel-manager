@@ -1,6 +1,8 @@
 # Optional: an AI agent that works in the cloud. Mention @claude in an issue or PR comment and
 # Claude Code runs on a GitHub runner, follows AGENTS.md/CLAUDE.md, and pushes a branch or
 # answers in the thread. Everything it produces still goes through CI and your PR review.
+# Only people with write access to the repository can start it (the action checks this); text
+# written by others in the thread still reaches Claude, so review an issue before you ask for work.
 #
 # Off until you enable it:
 #   1. In Claude Code run /install-github-app (sets up the app and the API key secret)
@@ -27,6 +29,11 @@ jobs:
         (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
       )
     runs-on: ubuntu-latest
+    timeout-minutes: 30 # GitHub's default is 6 hours
+    # One run at a time per issue or PR; a new @claude waits for the running one.
+    concurrency:
+      group: claude-${{ github.event.issue.number || github.event.pull_request.number }}
+      cancel-in-progress: false
     permissions:
       contents: write
       pull-requests: write

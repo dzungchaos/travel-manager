@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # ai-pipeline:begin: pipeline updates replace this block; put this project's entries below it
   # Each entry waits 14 days before proposing a new release, because brand-new releases can be
   # malicious or broken. Security updates ignore the cooldown, so CVE fixes still arrive at once.
 
@@ -18,6 +19,7 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+  # ai-pipeline:end
 
   # Uncomment these once apps/ contains your first app of each kind.
   # Maven updates also keep the quality plugins (templates/java/pom-quality.xml) current.
