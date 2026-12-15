@@ -14,6 +14,9 @@
 set -uo pipefail # no -e: keep going and report everything at the end
 
 cd "$(dirname "$0")/.." || exit 1
+# What new terminals find, before this script puts mise's tools first (checked below, on Windows).
+START_PATH=$PATH
+START_JAVA_HOME=${JAVA_HOME:-}
 AGENTS=claude
 WITH_LSP=1
 WITH_CODEGRAPH=1
@@ -92,6 +95,49 @@ if [ "$CI_MODE" = 0 ] && [ "$OS" != windows ]; then
     # shellcheck disable=SC2016 # the $(...) must stay literal in the rc file
     printf '\n# Added by ai-pipeline bootstrap\neval "$(%s activate %s)"\n' "$(command -v mise)" "$shell_name" >>"$rc"
     ok "added mise activation to $rc (open a new terminal to use it)"
+  fi
+fi
+
+# On Windows the system PATH comes before the user PATH that holds mise's shims, so a Node or JDK
+# installed system-wide wins in new terminals (and in what `mise exec` starts), and a JAVA_HOME
+# steers mvnw and gradlew: apps would build and test with other versions than mise.toml's. (On
+# macOS and Linux the activation above puts mise's tools first.) Keep in step with bootstrap.ps1.
+version_of() { # version_of node|java <command...>
+  local tool=$1
+  shift
+  if [ "$tool" = node ]; then
+    "$@" --version 2>/dev/null | head -1
+  else
+    "$@" -version 2>&1 | sed -n 's/.*version "\([^"]*\)".*/\1/p' | head -1
+  fi
+}
+if [ "$CI_MODE" = 0 ] && [ "$OS" = windows ]; then
+  step "Node and Java in new terminals"
+  stray=0
+  java_pinned=""
+  for tool in node java; do
+    pinned=$(version_of "$tool" mise exec -- "$tool")
+    [ "$tool" = java ] && java_pinned=$pinned
+    found=$(PATH=$START_PATH; command -v "$tool")
+    [ -n "$pinned" ] && [ -n "$found" ] || continue
+    found_version=$(version_of "$tool" "$found")
+    [ "$found_version" = "$pinned" ] && continue
+    todo "$tool: new terminals run $found (${found_version:-unknown version}), not $pinned from mise.toml. Uninstall it, or remove its folder from the system PATH (needs admin) and open a new terminal"
+    stray=1
+  done
+  if [ -n "$START_JAVA_HOME" ] && [ -n "$java_pinned" ]; then
+    java_home=$START_JAVA_HOME
+    has cygpath && java_home=$(cygpath -u "$java_home")
+    found_version=$(version_of java "$java_home/bin/java")
+    if [ "$found_version" != "$java_pinned" ]; then
+      todo "JAVA_HOME is $START_JAVA_HOME (${found_version:-unknown version}), not Java $java_pinned from mise.toml, and mvnw and gradlew use it. Delete the JAVA_HOME environment variable (a system one needs admin)"
+      stray=1
+    fi
+  fi
+  if [ "$stray" = 1 ]; then
+    echo "  note: until then, run app commands as: MISE_ACTIVATE_AGGRESSIVE=1 mise exec -- npm test"
+  else
+    ok "no other Node, Java or JAVA_HOME comes before mise's"
   fi
 fi
 

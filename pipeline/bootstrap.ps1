@@ -18,6 +18,9 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path -Parent $PSScriptRoot)
+# What new terminals find, before this script puts mise's tools first (checked below).
+$StartPath = $env:Path
+$StartJavaHome = $env:JAVA_HOME
 
 # CodeGraph is installed by mise, which checks the download against the release's checksums and its
 # GitHub build attestation. Exact version, at least two weeks old; keep it equal to bootstrap.sh.
@@ -69,6 +72,47 @@ mise trust 2>$null | Out-Null
 mise install
 if ($LASTEXITCODE -eq 0) { Ok 'tools from mise.toml' } else { Todo "some tools in mise.toml failed to install: run 'mise install' to see which" }
 mise bin-paths 2>$null | ForEach-Object { Add-ToPath $_ }
+
+# Windows puts the system PATH before the user PATH that holds mise's shims, so a Node or JDK
+# installed system-wide wins in new terminals (and in what `mise exec` starts), and a JAVA_HOME
+# steers mvnw and gradlew: apps would build and test with other versions than mise.toml's.
+# Keep in step with bootstrap.sh.
+function Get-ToolVersion($tool, [string[]]$cmd) {
+  $exe, $rest = $cmd
+  if ($tool -eq 'node') { return "$(& $exe @rest --version 2>$null | Select-Object -First 1)" }
+  $out = & $exe @rest -version 2>&1 | ForEach-Object { "$_" }
+  if ("$out" -match 'version "([^"]+)"') { return $Matches[1] }
+  return ''
+}
+if (-not $Ci) {
+  Step 'Node and Java in new terminals'
+  $stray = $false
+  $javaPinned = ''
+  foreach ($tool in @('node', 'java')) {
+    $pinned = Get-ToolVersion $tool @('mise', 'exec', '--', $tool)
+    if ($tool -eq 'java') { $javaPinned = $pinned }
+    $pathNow = $env:Path
+    $env:Path = $StartPath
+    $found = Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $env:Path = $pathNow
+    if (-not $pinned -or -not $found) { continue }
+    $foundVersion = Get-ToolVersion $tool @($found.Source)
+    if ($foundVersion -eq $pinned) { continue }
+    if (-not $foundVersion) { $foundVersion = 'unknown version' }
+    Todo "${tool}: new terminals run $($found.Source) ($foundVersion), not $pinned from mise.toml. Uninstall it, or remove its folder from the system PATH (needs admin) and open a new terminal"
+    $stray = $true
+  }
+  if ($StartJavaHome -and $javaPinned) {
+    $foundVersion = Get-ToolVersion 'java' @(Join-Path $StartJavaHome 'bin\java.exe')
+    if ($foundVersion -ne $javaPinned) {
+      if (-not $foundVersion) { $foundVersion = 'unknown version' }
+      Todo "JAVA_HOME is $StartJavaHome ($foundVersion), not Java $javaPinned from mise.toml, and mvnw and gradlew use it. Delete the JAVA_HOME environment variable (a system one needs admin)"
+      $stray = $true
+    }
+  }
+  if ($stray) { Write-Host '  note: until then, run app commands as: $env:MISE_ACTIVATE_AGGRESSIVE=1; mise exec -- npm test' }
+  else { Ok "no other Node, Java or JAVA_HOME comes before mise's" }
+}
 
 # ---------------------------------------------------------------------------
 Step 'Docker (image builds, Testcontainers)'

@@ -8,7 +8,8 @@
 #   saved next to them as <file>.pipeline-new for you (or your AI) to merge.
 # - Stages the starter's executable files (the git hook) as executable in git, which git on
 #   Windows doesn't do by itself.
-# - Detects your apps and writes them to pipeline.env, the project's settings (review it!).
+# - Detects your apps and writes them to pipeline.env, the project's settings (review it!), and
+#   to .github/dependabot.yml, so Dependabot proposes their version updates.
 # - Switches to "existing project" mode: only NEW findings fail the build, missing quality
 #   tooling is a warning, and mutation testing starts off (turn it on per module when ready).
 # - Records existing secrets/vulnerabilities as a baseline if the scanners are installed.
@@ -38,6 +39,74 @@ if [ -z "$platform" ]; then
 fi
 echo "Adopting the pipeline into $dst (platform: $platform)"
 
+# Detect apps: every folder (up to 3 levels deep) with a build file. A Java project inside
+# another Java project is a module of it, not a separate app. Test suites (e2e/) and the
+# starter's own folders are not apps.
+is_java_dir() { [ -f "$dst/$1/pom.xml" ] || [ -f "$dst/$1/build.gradle" ] || [ -f "$dst/$1/build.gradle.kts" ]; }
+under() { # is $1 inside folder $2 ?
+  [ "$1" != "$2" ] && { [ "$2" = "." ] || case "$1/" in "$2"/*) true ;; *) false ;; esac; }
+}
+apps=""
+java_dirs=""
+while IFS= read -r dir; do
+  if is_java_dir "$dir"; then
+    module=0
+    for j in $java_dirs; do under "$dir" "$j" && module=1; done
+    [ "$module" -eq 1 ] && continue
+    java_dirs="$java_dirs $dir"
+  fi
+  if [ "$dir" = "." ]; then base=$(basename "$dst"); else base=$(basename "$dir"); fi
+  name=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-40)
+  apps="$apps $name=$dir"
+done < <(find "$dst" -maxdepth 3 \( -name node_modules -o -name target -o -name build -o -name dist -o -name .git \
+  -o -path "$dst/e2e" -o -path "$dst/perf" -o -path "$dst/templates" \) -prune -o \
+  \( -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name package.json \) -print |
+  sed -e "s|^$dst/||" -e 's|/[^/]*$||' -e 's|^[^/]*\.[a-z]*$|.|' | sort -u)
+apps=${apps# }
+
+# Starter files filled in for this project: copy_file copies these instead.
+custom=$(mktemp -d)
+trap 'rm -rf "$custom"' EXIT
+# dependabot.yml: the starter's commented-out entries assume apps/*. Below the pipeline's block,
+# list the apps' folders instead, one entry per kind (Dependabot's package ecosystem).
+has_kind() { # <ecosystem> <app folder>
+  case "$1" in
+    npm) [ -f "$dst/$2/package.json" ] ;;
+    maven) [ -f "$dst/$2/pom.xml" ] ;;
+    gradle) [ -f "$dst/$2/build.gradle" ] || [ -f "$dst/$2/build.gradle.kts" ] ;;
+    docker) [ -f "$dst/$2/Dockerfile" ] ;;
+  esac
+}
+if [ -n "$apps" ]; then
+  dependabot="$custom/.github/dependabot.yml"
+  mkdir -p "$custom/.github"
+  sed '/ai-pipeline:end/q' "$src/.github/dependabot.yml" >"$dependabot"
+  cat >>"$dependabot" <<'EOF'
+
+  # This project's apps, found by pipeline/adopt.sh. When you add an app, add its folder to
+  # the entry for its kind, or add an entry like these.
+EOF
+  for kind in npm maven gradle docker; do
+    dirs=""
+    for app in $apps; do
+      dir=${app#*=}
+      if has_kind "$kind" "$dir"; then
+        if [ "$dir" = . ]; then dir=/; else dir=/$dir; fi
+        dirs="$dirs      - $dir"$'\n'
+      fi
+    done
+    [ -n "$dirs" ] || continue
+    cat >>"$dependabot" <<EOF
+  - package-ecosystem: $kind
+    directories:
+$dirs    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+EOF
+  done
+fi
+
 conflicts=""
 copied=0
 had_settings=0
@@ -47,6 +116,7 @@ executables=$'\n'$(git -C "$src" ls-files -s 2>/dev/null | awk -F '\t' '/^100755
 staged=""
 copy_file() { # relative path
   local rel=$1 from="$src/$1" to="$dst/$1"
+  [ ! -e "$custom/$1" ] || from="$custom/$1"
   mkdir -p "$(dirname "$to")"
   if [ ! -e "$to" ]; then
     cp "$from" "$to"
@@ -109,31 +179,6 @@ while IFS= read -r line; do
   fi
 done <"$src/.gitignore"
 
-# Detect apps: every folder (up to 3 levels deep) with a build file. A Java project inside
-# another Java project is a module of it, not a separate app. Test suites (e2e/) and the
-# starter's own folders are not apps.
-is_java_dir() { [ -f "$dst/$1/pom.xml" ] || [ -f "$dst/$1/build.gradle" ] || [ -f "$dst/$1/build.gradle.kts" ]; }
-under() { # is $1 inside folder $2 ?
-  [ "$1" != "$2" ] && { [ "$2" = "." ] || case "$1/" in "$2"/*) true ;; *) false ;; esac; }
-}
-apps=""
-java_dirs=""
-while IFS= read -r dir; do
-  if is_java_dir "$dir"; then
-    module=0
-    for j in $java_dirs; do under "$dir" "$j" && module=1; done
-    [ "$module" -eq 1 ] && continue
-    java_dirs="$java_dirs $dir"
-  fi
-  if [ "$dir" = "." ]; then base=$(basename "$dst"); else base=$(basename "$dir"); fi
-  name=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-40)
-  apps="$apps $name=$dir"
-done < <(find "$dst" -maxdepth 3 \( -name node_modules -o -name target -o -name build -o -name dist -o -name .git \
-  -o -path "$dst/e2e" -o -path "$dst/perf" -o -path "$dst/templates" \) -prune -o \
-  \( -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name package.json \) -print |
-  sed -e "s|^$dst/||" -e 's|/[^/]*$||' -e 's|^[^/]*\.[a-z]*$|.|' | sort -u)
-apps=${apps# }
-
 # Project settings: the detected apps, and existing-project mode.
 if [ "$had_settings" -eq 0 ]; then
   cat >>"$dst/pipeline.env" <<EOF
@@ -154,6 +199,9 @@ echo "Detected apps (edit APPS in pipeline.env if this is wrong):"
 for a in $apps; do echo "  $a"; done
 [ -n "$apps" ] || echo "  (none found: set APPS in pipeline.env)"
 [ "$had_settings" -eq 0 ] || echo "pipeline.env already existed, so it wasn't changed: check that APPS lists these apps."
+if [ -n "$apps" ] && [ "$platform" != gitlab ]; then
+  echo "Dependabot updates them: .github/dependabot.yml lists their folders below the pipeline's block."
+fi
 if [ -n "$staged" ]; then
   echo "Staged in git as executable, as in the starter:"
   printf '%s' "$staged"

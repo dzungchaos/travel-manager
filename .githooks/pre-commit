@@ -11,6 +11,7 @@ git rev-parse -q --verify HEAD >/dev/null || exit 0 # first commit of a new repo
 
 root=$(git rev-parse --show-toplevel)
 [ -f "$root/pipeline/lib.sh" ] || exit 0
+export PIPELINE_TOOLS_PINNED=skip # the hook runs no tools: lib.sh needn't load mise.toml's
 # shellcheck source=/dev/null
 . "$root/pipeline/lib.sh"
 

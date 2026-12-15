@@ -38,6 +38,23 @@ missing_tool() {
   fail "$1 is not installed on this runner."
 }
 
+# Locally, run with the tool versions pinned in mise.toml, whatever else is on PATH. Otherwise a
+# system-wide Node or JDK can win: on Windows the system PATH comes before mise's shims, and even
+# `mise exec` keeps whatever comes before the shims in front. MISE_ACTIVATE_AGGRESSIVE puts mise's
+# tools first; `mise env` also sets JAVA_HOME, which the Maven and Gradle wrappers use. Once per run
+# (the scripts call each other). CI sets its tools up in the workflow; the git hook runs no tools.
+if [ "$CI_PLATFORM" = local ] && [ -z "${PIPELINE_TOOLS_PINNED:-}" ] && [ -f mise.toml ]; then
+  if has mise; then
+    pinned_env=$(MISE_ACTIVATE_AGGRESSIVE=1 mise env -s bash) ||
+      fail "mise couldn't load mise.toml (see its error above). Run 'mise trust' and 'mise install' in $REPO_ROOT."
+    eval "$pinned_env"
+    unset pinned_env
+  else
+    warn "mise is not installed, so the checks use the tools on your PATH, which may not be the versions in mise.toml. Run pipeline/bootstrap.sh (or .ps1)."
+  fi
+  export PIPELINE_TOOLS_PINNED=1
+fi
+
 valid_name() { printf '%s' "$1" | grep -Eq '^[a-z0-9][a-z0-9-]{0,40}$'; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 

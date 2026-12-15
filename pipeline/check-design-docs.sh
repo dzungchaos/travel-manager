@@ -2,6 +2,8 @@
 # Checks the structure of design docs (docs/superpowers/specs/) and ADRs (docs/adr/):
 # - design docs have every section of docs/superpowers/specs/TEMPLATE.md and a valid Status
 # - an Approved design has no open questions, a named approver and a design-review verdict
+#   (the verdict line is self-reported: this checks its text, not that a review ran; the human's
+#   `Approved by:` and the pull/merge request checklist are what attest it)
 # - ADRs have a Status and the Context / Options considered / Decision / Consequences sections
 # On pull/merge requests only the docs the change touches are checked; otherwise all of them.
 . "$(dirname "$0")/lib.sh"
