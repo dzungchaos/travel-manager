@@ -1,8 +1,7 @@
 # Design: Upgrade mobile-app to Expo SDK 58
 
-Status: In review
-<!-- Draft -> In review -> Approved. Only a human sets Approved. -->
-Approved by:
+Status: Approved
+Approved by: Dzung
 Brief: N/A: asked for in chat on 2026-12-15, after Dependabot PR #37 (react-native 0.86.2 → 0.88.1) failed `npm ci`.
 
 ## Goal
