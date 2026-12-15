@@ -6,7 +6,7 @@ Xem thêm bối cảnh kỹ thuật đầy đủ tại [CLAUDE.md](./CLAUDE.md) 
 
 ## Quyết định kỹ thuật
 
-- **Expo (managed workflow, SDK 57)** thay vì React Native CLI thuần — CLAUDE.md cho phép chọn 1 trong 2, ưu tiên tốc độ setup vì app không cần custom native module phức tạp ở giai đoạn này (`create-expo-app --template blank-typescript`).
+- **Expo (managed workflow, SDK 58)** thay vì React Native CLI thuần — CLAUDE.md cho phép chọn 1 trong 2, ưu tiên tốc độ setup vì app không cần custom native module phức tạp ở giai đoạn này (`create-expo-app --template blank-typescript`).
 - **UI kit: React Native Paper** — bộ component Material Design đầy đủ (TextInput, Button, Card, Menu, SegmentedButtons, Snackbar...), giúp dựng nhanh các màn hình tương đương `web-app` (antd).
 - **Navigation**: `@react-navigation/native` với native-stack + bottom-tabs, đúng theo CLAUDE.md.
 - **State**: React Context + hooks, đồng nhất tư duy với `web-app` (không share code, nhưng cùng pattern `AuthContext` + `useAuth`/`useTrips`/`useExpenses`).
@@ -21,10 +21,10 @@ Xem thêm bối cảnh kỹ thuật đầy đủ tại [CLAUDE.md](./CLAUDE.md) 
 
 ## Yêu cầu
 
-- Node.js 22+, npm 10+
+- Node.js `^22.13`, `^24.3`, `^26` hoặc `>=27` (yêu cầu của Expo SDK 58), npm 10+
 - Expo CLI (dùng qua `npx expo`, không cần cài global)
 - `gateway-service` đang chạy — và qua đó là `user-service`/`trip-service`.
-- Điện thoại Android thật (cùng mạng WiFi với máy chạy backend) hoặc Android Emulator, cài **Expo Go** để chạy thử. *(Xem mục "Trạng thái verify" bên dưới — máy dùng để phát triển hiện chưa có emulator/thiết bị sẵn sàng.)*
+- Điện thoại Android thật (cùng mạng WiFi với máy chạy backend) hoặc Android Emulator, cài **Expo Go bản hỗ trợ SDK 58** để chạy thử (nếu bản trên Play Store chưa hỗ trợ SDK 58, tải bản phù hợp ở https://expo.dev/go), hoặc dùng bản build debug (`npm run android`, cần Android SDK — xem mục "Build APK"). *(Xem mục "Trạng thái verify" bên dưới — máy dùng để phát triển hiện chưa có emulator/thiết bị sẵn sàng.)*
 
 ## Cấu hình & chạy
 
@@ -34,7 +34,7 @@ npm install
 npx expo start
 ```
 
-Quét mã QR bằng app **Expo Go** trên điện thoại Android thật, hoặc bấm `a` để mở Android Emulator (nếu đã cài).
+Quét mã QR bằng app **Expo Go** (bản hỗ trợ SDK 58, xem mục "Yêu cầu") trên điện thoại Android thật, hoặc bấm `a` để mở Android Emulator (nếu đã cài).
 
 **Lưu ý quan trọng về mạng** (xem chi tiết trong `.env.example`): backend chạy trên PC, không phải trên điện thoại — `localhost` từ góc nhìn điện thoại thật là chính nó, không phải PC.
 - Điện thoại thật (cùng WiFi với PC chạy backend): dùng IP LAN của PC, ví dụ `http://192.168.1.23:8280` (tìm bằng `ipconfig` trên PC).
@@ -43,6 +43,7 @@ Quét mã QR bằng app **Expo Go** trên điện thoại Android thật, hoặc
 ```bash
 npm run typecheck   # tsc --noEmit
 npm run test        # Jest (jest-expo preset) + React Native Testing Library
+npm run build       # expo export --platform android: bundle thử app (CI cũng chạy lệnh này)
 ```
 
 ## Luồng nghiệp vụ chính
@@ -229,7 +230,7 @@ APK release ra ở `android/app/build/outputs/apk/release/app-release.apk` (~80M
 
 **⚠️ Dùng `assembleRelease`, không dùng `assembleDebug`.** Build `debug` **không nhúng JS bundle vào APK** — app cài xong sẽ cố kết nối tới Metro dev server trên máy phát triển và báo lỗi "Unable to load script" nếu không có Metro đang chạy cùng mạng. Build `release` nhúng sẵn `assets/index.android.bundle`, chạy độc lập hoàn toàn không cần máy dev đang bật (chỉ cần backend đang chạy — xem cảnh báo mạng bên dưới).
 
-**Yêu cầu máy build**: Android SDK (Platform 36 + Build-Tools 36 + NDK — Gradle tự tải nếu thiếu, cần internet + đã accept SDK license), JDK 21 (dùng chung với backend Java). Đường dẫn SDK khai trong `android/local.properties` (file này gitignored, tạo lại nếu mất: `sdk.dir=<đường dẫn Android SDK>`).
+**Yêu cầu máy build**: Android SDK (Platform 37 + Build-Tools 37 + NDK; từ React Native 0.87 / Expo SDK 58, trước đó là 36 — Gradle tự tải nếu thiếu, cần internet + đã accept SDK license), JDK 21 (dùng chung với backend Java). Đường dẫn SDK khai trong `android/local.properties` (file này gitignored, tạo lại nếu mất: `sdk.dir=<đường dẫn Android SDK>`).
 
 **⚠️ App cài xong vẫn cần backend đang chạy trên PC + điện thoại cùng mạng WiFi.** URL Gateway bị nhúng cứng vào bundle lúc build (đọc từ `.env` tại thời điểm chạy `gradlew`), không đổi được sau khi cài — đổi `.env` thì phải build lại APK mới. Nếu điện thoại không cùng mạng WiFi với PC, hoặc backend chưa bật (xem runbook trong `web-app/README.md`), app cài được nhưng mọi màn hình gọi API sẽ báo lỗi.
 
@@ -273,12 +274,16 @@ Máy dùng để phát triển phiên này **không có Android SDK cmdline-tool
 ### Nợ kỹ thuật đã biết
 
 - Chưa test trên thiết bị/emulator thật (xem "Trạng thái verify" ở trên) — rủi ro lớn nhất là các khác biệt hành vi chỉ xuất hiện lúc chạy thật (tương tự các bug đã phát hiện ở backend/`web-app` khi test thật, ví dụ vấn đề định dạng ngày giờ của `@react-native-community/datetimepicker` trên Android thật, hành vi bàn phím/`KeyboardAvoidingView`, hiệu năng `FlatList` với dữ liệu lớn). **Đặc biệt cần test trên thiết bị thật cho tính năng Xuất Excel** (2026-08-22) — chỉ mới verify được ở mức typecheck/bundle, chưa verify trực quan `expo-sharing` thật sự mở đúng hộp thoại chia sẻ trên Android.
-- **`expo-file-system` API v57 đổi hoàn toàn so với các bản trước**: `FileSystem.downloadAsync`/`FileSystem.cacheDirectory` (API cũ) giờ chỉ là stub "sẽ throw lúc runtime" ở top-level import — phải dùng API mới dạng class: `import { File, Paths } from "expo-file-system"`, `File.downloadFileAsync(url, Paths.cache, options)`. Có bản `expo-file-system/legacy` giữ API cũ nhưng đã deprecated. Xem `src/api/tripApi.ts` (`exportExpensesExcel`) để biết cách dùng đúng.
+- **`expo-file-system` từ v57 (vẫn vậy ở v58) đổi API hoàn toàn so với các bản trước**: `FileSystem.downloadAsync`/`FileSystem.cacheDirectory` (API cũ) giờ chỉ là stub "sẽ throw lúc runtime" ở top-level import — phải dùng API mới dạng class: `import { File, Paths } from "expo-file-system"`, `File.downloadFileAsync(url, Paths.cache, options)`. Có bản `expo-file-system/legacy` giữ API cũ nhưng đã deprecated. Xem `src/api/tripApi.ts` (`exportExpensesExcel`) để biết cách dùng đúng.
 - Biến môi trường `EXPO_PUBLIC_GATEWAY_BASE_URL` cần đúng IP LAN của máy chạy backend, dễ nhầm khi đổi mạng WiFi hoặc đổi máy — xem `.env.example`.
 
 ### Build APK + cập nhật OTA (bổ sung 2026-09-08)
 
 Dùng EAS (`eas build --profile production` build APK cài trực tiếp; `eas update --branch production --environment production` đẩy cập nhật JS/asset không cần cài lại APK — xem `eas.json`, `app.json` phần `updates`).
+
+**Phiên bản app và runtime (từ 2026-12, Expo SDK 58)**: `app.json` dùng `runtimeVersion.policy: "appVersion"`, nên mỗi bản OTA chỉ tới các máy có APK cùng `expo.version`. Khi lên SDK 58, app đổi `version` từ `1.0.0` lên `1.1.0` và `android.versionCode` lên `2` (Android không cho cài đè bằng bản có `versionCode` thấp hơn).
+- **Không phát hành thêm bản OTA nào cho runtime `1.0.0`.** Từ các PR Dependabot #31, #33, #35, `main` đã có native module của SDK 58 mà các APK `1.0.0` có thể không có, nên bản OTA build từ `main` có thể làm các máy đó crash khi mở app. Máy nào cần bản sửa lỗi thì cài APK `1.1.0`. Từ giờ `eas update --branch production` từ `main` chỉ tới các máy chạy runtime `1.1.0`.
+- **Quy tắc**: mọi thay đổi dependency native (`expo`, `expo-*`, `react-native`, các thư viện có code native) hoặc cấu hình native (`plugins` trong `app.json`) đều phải tăng `version` và `versionCode` trong `app.json`, rồi build và cài APK mới **trước** lần `eas update` tiếp theo. Nếu không, bản OTA mới sẽ tới các APK cũ không có native code tương ứng và làm app crash.
 
 **Lỗi thật đã gặp, dễ lặp lại nếu không biết**: `eas update` **không đọc** block `env` trong build profile của `eas.json` (khác với `eas build`, có đọc) — nếu chỉ cấu hình `EXPO_PUBLIC_GATEWAY_BASE_URL` ở đó, mọi bản OTA sẽ build ra bundle **thiếu hẳn biến này**, khiến toàn bộ request API lỗi (hiện ra như "sai tài khoản/mật khẩu" dù nhập đúng, do lỗi mạng bị nuốt thành message mặc định — xem `src/utils/errorMessage.ts`). Cách đúng: khai báo qua EAS Environment Variables (`eas env:set --name EXPO_PUBLIC_GATEWAY_BASE_URL --value ... --environment production --visibility plaintext`, hoặc lệnh tương đương hiện hành — `env:create` đã deprecated), để cả `eas build` lẫn `eas update` cùng đọc từ 1 nguồn. Kiểm tra nhanh: `eas env:list --environment production`.
 
