@@ -2,7 +2,7 @@
   "expo": {
     "name": "Travel Manager",
     "slug": "travel-manager-mobile",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,6 +11,7 @@
     },
     "android": {
       "package": "com.selfutil.travelmanager",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#6E9B4E",
         "foregroundImage": "./assets/android-icon-foreground.png",

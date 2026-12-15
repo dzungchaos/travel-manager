@@ -96,7 +96,7 @@ export default function TripNotesScreen({ route }: Props) {
         keyExtractor={(item) => String(item.id)}
         refreshing={loading}
         onRefresh={loadNotes}
-        ListEmptyComponent={!loading ? <EmptyState message="Chưa có ghi chú nào" icon="note-text-outline" /> : null}
+        ListEmptyComponent={!loading ? <EmptyState message="Chưa có ghi chú nào" icon="note-text-outline" /> : undefined}
         renderItem={({ item }) => (
           <List.Item
             title={item.content}
