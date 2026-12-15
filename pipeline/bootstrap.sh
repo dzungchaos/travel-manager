@@ -14,7 +14,8 @@
 set -uo pipefail # no -e: keep going and report everything at the end
 
 cd "$(dirname "$0")/.." || exit 1
-# What new terminals find, before this script puts mise's tools first (checked below, on Windows).
+# This shell's PATH and JAVA_HOME, before this script puts mise's tools first (checked below, on
+# Windows, with the ones Windows stores for new terminals).
 START_PATH=$PATH
 START_JAVA_HOME=${JAVA_HOME:-}
 AGENTS=claude
@@ -101,7 +102,9 @@ fi
 # On Windows the system PATH comes before the user PATH that holds mise's shims, so a Node or JDK
 # installed system-wide wins in new terminals (and in what `mise exec` starts), and a JAVA_HOME
 # steers mvnw and gradlew: apps would build and test with other versions than mise.toml's. (On
-# macOS and Linux the activation above puts mise's tools first.) Keep in step with bootstrap.ps1.
+# macOS and Linux the activation above puts mise's tools first.) New terminals get the PATH and
+# JAVA_HOME stored in Windows' settings; a terminal inside an app or editor may hold an older copy,
+# so both are checked. Keep in step with bootstrap.ps1.
 version_of() { # version_of node|java <command...>
   local tool=$1
   shift
@@ -111,29 +114,45 @@ version_of() { # version_of node|java <command...>
     "$@" -version 2>&1 | sed -n 's/.*version "\([^"]*\)".*/\1/p' | head -1
   fi
 }
+stored_env() { # stored_env Path|JAVA_HOME: the system and user values (PATH joins them, a user value wins otherwise)
+  has powershell || return 0
+  powershell -NoProfile -NonInteractive -Command "\$v = @('Machine', 'User') | ForEach-Object { [Environment]::GetEnvironmentVariable('$1', \$_) } | Where-Object { \$_ }; if ('$1' -eq 'Path') { \$v -join ';' } else { \$v | Select-Object -Last 1 }" 2>/dev/null | tr -d '\r'
+}
 if [ "$CI_MODE" = 0 ] && [ "$OS" = windows ]; then
   step "Node and Java in new terminals"
   stray=0
   java_pinned=""
+  stored_path=$(stored_env Path)
+  [ -n "$stored_path" ] && has cygpath && stored_path=$(cygpath -u -p "$stored_path")
   for tool in node java; do
     pinned=$(version_of "$tool" mise exec -- "$tool")
     [ "$tool" = java ] && java_pinned=$pinned
-    found=$(PATH=$START_PATH; command -v "$tool")
-    [ -n "$pinned" ] && [ -n "$found" ] || continue
-    found_version=$(version_of "$tool" "$found")
-    [ "$found_version" = "$pinned" ] && continue
-    todo "$tool: new terminals run $found (${found_version:-unknown version}), not $pinned from mise.toml. Uninstall it, or remove its folder from the system PATH (needs admin) and open a new terminal"
-    stray=1
+    [ -n "$pinned" ] || continue
+    seen="|"
+    for path in "$START_PATH" "$stored_path"; do
+      [ -n "$path" ] || continue
+      found=$(PATH=$path; command -v "$tool") || continue
+      case "$seen" in *"|$found|"*) continue ;; esac
+      seen="$seen$found|"
+      found_version=$(version_of "$tool" "$found")
+      [ "$found_version" = "$pinned" ] && continue
+      todo "$tool: new terminals run $found (${found_version:-unknown version}), not $pinned from mise.toml. Uninstall it, or remove its folder from the system PATH (needs admin) and open a new terminal"
+      stray=1
+    done
   done
-  if [ -n "$START_JAVA_HOME" ] && [ -n "$java_pinned" ]; then
-    java_home=$START_JAVA_HOME
+  seen="|"
+  for java_home in "$START_JAVA_HOME" "$(stored_env JAVA_HOME)"; do
+    [ -n "$java_home" ] && [ -n "$java_pinned" ] || continue
     has cygpath && java_home=$(cygpath -u "$java_home")
+    java_home=${java_home%/}
+    case "$seen" in *"|$java_home|"*) continue ;; esac
+    seen="$seen$java_home|"
     found_version=$(version_of java "$java_home/bin/java")
     if [ "$found_version" != "$java_pinned" ]; then
-      todo "JAVA_HOME is $START_JAVA_HOME (${found_version:-unknown version}), not Java $java_pinned from mise.toml, and mvnw and gradlew use it. Delete the JAVA_HOME environment variable (a system one needs admin)"
+      todo "JAVA_HOME is $java_home (${found_version:-unknown version}), not Java $java_pinned from mise.toml, and mvnw and gradlew use it. Delete the JAVA_HOME environment variable (a system one needs admin)"
       stray=1
     fi
-  fi
+  done
   if [ "$stray" = 1 ]; then
     echo "  note: until then, run app commands as: MISE_ACTIVATE_AGGRESSIVE=1 mise exec -- npm test"
   else

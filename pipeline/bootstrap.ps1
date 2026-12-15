@@ -18,7 +18,8 @@ param(
 )
 $ErrorActionPreference = 'Continue'
 Set-Location (Split-Path -Parent $PSScriptRoot)
-# What new terminals find, before this script puts mise's tools first (checked below).
+# This shell's PATH and JAVA_HOME, before this script puts mise's tools first (checked below, with
+# the ones Windows stores for new terminals).
 $StartPath = $env:Path
 $StartJavaHome = $env:JAVA_HOME
 
@@ -76,7 +77,8 @@ mise bin-paths 2>$null | ForEach-Object { Add-ToPath $_ }
 # Windows puts the system PATH before the user PATH that holds mise's shims, so a Node or JDK
 # installed system-wide wins in new terminals (and in what `mise exec` starts), and a JAVA_HOME
 # steers mvnw and gradlew: apps would build and test with other versions than mise.toml's.
-# Keep in step with bootstrap.sh.
+# New terminals get the PATH and JAVA_HOME stored in Windows' settings; a terminal inside an app or
+# editor may hold an older copy, so both are checked. Keep in step with bootstrap.sh.
 function Get-ToolVersion($tool, [string[]]$cmd) {
   $exe, $rest = $cmd
   if ($tool -eq 'node') { return "$(& $exe @rest --version 2>$null | Select-Object -First 1)" }
@@ -84,29 +86,41 @@ function Get-ToolVersion($tool, [string[]]$cmd) {
   if ("$out" -match 'version "([^"]+)"') { return $Matches[1] }
   return ''
 }
+function Get-StoredEnv($name) { # the system and user values: PATH joins them, a user value wins otherwise
+  $values = @('Machine', 'User') | ForEach-Object { [Environment]::GetEnvironmentVariable($name, $_) } | Where-Object { $_ }
+  if ($name -eq 'Path') { return ($values -join ';') }
+  return ($values | Select-Object -Last 1)
+}
 if (-not $Ci) {
   Step 'Node and Java in new terminals'
   $stray = $false
   $javaPinned = ''
+  $paths = @($StartPath, (Get-StoredEnv 'Path')) | Where-Object { $_ } | Sort-Object -Unique
   foreach ($tool in @('node', 'java')) {
     $pinned = Get-ToolVersion $tool @('mise', 'exec', '--', $tool)
     if ($tool -eq 'java') { $javaPinned = $pinned }
+    if (-not $pinned) { continue }
     $pathNow = $env:Path
-    $env:Path = $StartPath
-    $found = Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $found = foreach ($p in $paths) {
+      $env:Path = $p
+      Get-Command $tool -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 | ForEach-Object { $_.Source }
+    }
     $env:Path = $pathNow
-    if (-not $pinned -or -not $found) { continue }
-    $foundVersion = Get-ToolVersion $tool @($found.Source)
-    if ($foundVersion -eq $pinned) { continue }
-    if (-not $foundVersion) { $foundVersion = 'unknown version' }
-    Todo "${tool}: new terminals run $($found.Source) ($foundVersion), not $pinned from mise.toml. Uninstall it, or remove its folder from the system PATH (needs admin) and open a new terminal"
-    $stray = $true
+    foreach ($exe in ($found | Sort-Object -Unique)) {
+      $foundVersion = Get-ToolVersion $tool @($exe)
+      if ($foundVersion -eq $pinned) { continue }
+      if (-not $foundVersion) { $foundVersion = 'unknown version' }
+      Todo "${tool}: new terminals run $exe ($foundVersion), not $pinned from mise.toml. Uninstall it, or remove its folder from the system PATH (needs admin) and open a new terminal"
+      $stray = $true
+    }
   }
-  if ($StartJavaHome -and $javaPinned) {
-    $foundVersion = Get-ToolVersion 'java' @(Join-Path $StartJavaHome 'bin\java.exe')
+  $javaHomes = @($StartJavaHome, (Get-StoredEnv 'JAVA_HOME')) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') } | Sort-Object -Unique
+  foreach ($javaHome in $javaHomes) {
+    if (-not $javaPinned) { break }
+    $foundVersion = Get-ToolVersion 'java' @(Join-Path $javaHome 'bin\java.exe')
     if ($foundVersion -ne $javaPinned) {
       if (-not $foundVersion) { $foundVersion = 'unknown version' }
-      Todo "JAVA_HOME is $StartJavaHome ($foundVersion), not Java $javaPinned from mise.toml, and mvnw and gradlew use it. Delete the JAVA_HOME environment variable (a system one needs admin)"
+      Todo "JAVA_HOME is $javaHome ($foundVersion), not Java $javaPinned from mise.toml, and mvnw and gradlew use it. Delete the JAVA_HOME environment variable (a system one needs admin)"
       $stray = $true
     }
   }
