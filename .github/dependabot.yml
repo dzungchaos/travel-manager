@@ -21,23 +21,24 @@ updates:
       default-days: 14
   # ai-pipeline:end
 
-  # Uncomment these once apps/ contains your first app of each kind.
+  # This project's apps (APPS in pipeline.env). Add a new app's folder to the entry for its kind.
   # Maven updates also keep the quality plugins (templates/java/pom-quality.xml) current.
-  # - package-ecosystem: npm
-  #   directories: ["/apps/*"]
-  #   schedule:
-  #     interval: weekly
-  #   cooldown:
-  #     default-days: 14
-  # - package-ecosystem: maven
-  #   directories: ["/apps/*"]
-  #   schedule:
-  #     interval: weekly
-  #   cooldown:
-  #     default-days: 14
-  # - package-ecosystem: docker
-  #   directories: ["/apps/*"]
-  #   schedule:
-  #     interval: weekly
-  #   cooldown:
-  #     default-days: 14
+  - package-ecosystem: maven
+    directories:
+      - /finance-service
+      - /gateway-service
+      - /trip-service
+      - /user-service
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+
+  - package-ecosystem: npm
+    directories:
+      - /mobile-app
+      - /web-app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
