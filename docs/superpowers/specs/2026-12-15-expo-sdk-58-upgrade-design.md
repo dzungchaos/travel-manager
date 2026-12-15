@@ -27,10 +27,11 @@ Users see no feature or behaviour change.
 - **AC-2** Given the upgraded `package.json` and lockfile:
   - When `npx expo install --check` runs with `EXPO_OFFLINE=1` (so it compares against the installed
     SDK 58.1.0's own list, A-2), Then it reports no package out of line.
-  - When `npx expo-doctor@1.21.9` runs (it always fetches Expo's server list and has no offline
-    mode), Then its dependency-version warnings name only the newer 58.1.x patch versions of
-    packages in A-3, and it reports no other problem; the PR quotes its output for the human to
-    accept.
+  - When `npx expo-doctor@1.21.9` runs with `EXPO_OFFLINE=1`, Then it reports no problem, except
+    that any dependency-version warning may name only 58.1.3's versions: `expo ~58.1.3`,
+    `react-native 0.88.2`, `expo-file-system ~58.0.18`, `expo-secure-store ~58.0.4`,
+    `expo-sqlite ~58.0.19`, `expo-status-bar ~58.0.6`, `react-native-screens ~4.31.0` (A-2). The PR
+    quotes its output.
   - Every package version the lockfile adds or changes was published on or before 2026-12-01
     (checked against the npm registry, list in the PR).
 - **AC-3** Given the upgrade, When `npm run typecheck`, `npm test` and `npm run build` run, Then all
@@ -42,9 +43,9 @@ Users see no feature or behaviour change.
   never reaches a phone still running an SDK 57 APK (runtime `1.0.0`).
 - **AC-5** Given an APK built from the branch with `eas build --profile production` (R8 shrinking
   on, as in SDK 58), When the human installs it over the current app on the test phone, Then it
-  installs as an update, data from before the update is still there (the logged-in session, and a
-  throwaway offline finance transaction not yet synced), and these flows work, with the keyboard
-  open in every form:
+  installs as an update, data from before the update is still there (the logged-in session, a
+  throwaway offline finance transaction not yet synced, and a non-default theme choice), and these
+  flows work, with the keyboard open in every form:
   - auth: login, and session restore after killing the app; register; forgot password; change
     password; edit profile; logout;
   - trips: list, create, detail; add a member; add an expense with the date picker; filter
@@ -54,16 +55,21 @@ Users see no feature or behaviour change.
   - finance: add a transaction offline, sync, statistics, manage categories;
   - theme switch, including following Android's dark mode.
 
-  Together these use every native library the app has (react-native-paper and its icons,
-  `expo-sqlite`, `expo-crypto`, NetInfo, `expo-secure-store`, AsyncStorage, `expo-file-system`,
-  `expo-sharing`, the date picker, screens and safe-area). The human runs this.
-- **AC-6** Given the APK from AC-5 on the test phone, When the human publishes update U1 from the
-  branch with `eas update --branch production --environment production` and one temporary, visible
-  text change (for example on the login screen; never committed), Then the phone shows that text
-  after one or two restarts, and U1's exported bundle contains the expected
-  `EXPO_PUBLIC_GATEWAY_BASE_URL` (the `.hbc` check in the README). Then the human publishes U2 the
-  same way from the branch without the change, and the text is gone after one or two restarts. U1
-  and U2 target runtime `1.1.0`, which only the test phone has.
+  Together these use every native library the app has (react-native-paper and its icons with
+  `expo-font`, `expo-sqlite`, `expo-crypto`, NetInfo, `expo-secure-store`, AsyncStorage,
+  `expo-file-system`, `expo-sharing`, the date picker, screens and safe-area, `expo-splash-screen`
+  and `expo-status-bar` at every start, `expo-updates`), and logging in over plain HTTP proves
+  `expo-build-properties`' `usesCleartextTraffic` still applies. The human runs this.
+- **AC-6** Given the APK from AC-5 on the test phone, When the human runs `npm ci` and then publishes
+  update U1 from the branch with `eas update --branch production --environment production` and one
+  temporary, visible text change on the Profile screen (never committed), Then the phone shows that
+  text after one or two restarts, and U1's exported bundle contains the expected
+  `EXPO_PUBLIC_GATEWAY_BASE_URL` (the `.hbc` check in the README). Then the human runs `npm ci`
+  again and publishes U2 the same way from the branch without the change; the text is gone after
+  one or two restarts, U2's bundle passes the same `.hbc` check, and with U2 running the app still
+  works: the session is restored after a restart, a trip opens, and a throwaway finance transaction
+  syncs. U1 and U2 target runtime `1.1.0`, which only the test phone has; every phone that installs
+  the new APK later gets U2.
 - **AC-7** Given the PR, When CI runs, Then every check passes, and `bash pipeline/check-all.sh`
   passes locally. The human merges only after AC-5 and AC-6 pass.
 
@@ -85,10 +91,12 @@ Users see no feature or behaviour change.
   `getVersionedPackages.js`: "Prefer the remote versions over the bundled versions"). The server's
   SDK 58 list is now 58.1.3's. So `expo@58.1.0` is installed first, and `expo install --fix` and
   `expo install --check` run with `EXPO_OFFLINE=1` (decided 2026-12-15). Offline mode doesn't check
-  `expo` itself, `jest`, `typescript` or `@types/react`: they're set by hand, from A-3.
-  `expo-doctor` has no offline mode (1.21.9 fetches `/v2/sdks/<sdk>/native-modules` itself), so it
-  lists 58.1.3's patch versions; that is expected until 2026-12-26, when Dependabot's cooldown lets
-  them through.
+  `expo` itself, `jest`, `typescript`, `@types/react` or `@types/jest`: they're set by hand, from
+  A-3. `expo-doctor` 1.21.9 fetches Expo's module list itself (for its peer and directory checks)
+  and runs the project's `expo install --check` for versions; if that version check still uses the
+  server list, it names 58.1.3's versions (AC-2 lists them). Those warnings stay until the app moves
+  to 58.1.3; Dependabot can propose those versions from 2026-12-26, when its cooldown lets them
+  through.
 - **A-3** Target versions, from SDK 58.1.0's `bundledNativeModules.json`, except `expo` and the Jest
   and type packages (from `expo@58.1.0`'s own `devDependencies` and Expo's SDK 58 tool versions):
 
@@ -112,7 +120,12 @@ Users see no feature or behaviour change.
   | `react-native-safe-area-context` | ~5.7.0 | ~5.11.1 |
   | `react-native-screens` | ~4.26.0 | ~4.30.1 |
   | `@react-native-community/datetimepicker` | 9.3.0 | 9.2.1 (back to the SDK's version) |
+  | `expo-font` | (only through `expo`) | ~58.0.12 (published 2026-11-11), new direct dependency |
   | `@expo/vector-icons`, `async-storage` 2.2.0, `netinfo` 12.0.1, `typescript` ~6.0.3, `@types/jest` ^30.0.0 | | unchanged |
+
+  `expo-font`: `@expo/vector-icons` 15.1.1 declares the peer `expo-font >=14.0.4`, which the app
+  doesn't list today, so expo-doctor reports it missing. It becomes a direct dependency at SDK
+  58.1.0's version (rule 7: the human agreed on 2026-12-15; https://docs.expo.dev/versions/latest/sdk/font/).
 
   The PR lists any difference from this table. The other dependencies (React Navigation,
   react-native-paper, axios, `@testing-library/react-native`, sharp) aren't on Expo's lists and stay
@@ -131,8 +144,8 @@ Users see no feature or behaviour change.
   or tests show otherwise, the smallest fix goes in this PR and is listed there.
 - **A-6** The backend doesn't read the `User-Agent` header (no match in the four services).
   React Native 0.88's Android default now adds the app name and version to it.
-- **A-7** Node: `mise.toml` pins Node 24, which mise resolves to 24.24.0; SDK 58 needs ^22.13 or
-  ^24.3 (`expo@58.1.0`'s `engines`). CI uses the same mise pin.
+- **A-7** Node: `mise.toml` pins Node 24, which mise resolves to 24.24.0; SDK 58 needs
+  `^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0` (`expo@58.1.0`'s `engines`). CI uses the same mise pin.
 - **A-8** Development runs: Expo's API lists an Expo Go build for SDK 58. Whether the Play Store's
   Expo Go currently supports SDK 58 wasn't checked; the README says to use an SDK 58 Expo Go build
   or a development build. The device tests use an EAS APK, not Expo Go.
@@ -189,7 +202,7 @@ N/A: no caching change.
 | Metric | Target | How we verify |
 |---|---|---|
 | APK size | Recorded, not a gate | The human notes the current production APK's size from the EAS dashboard and the new one's, in the PR |
-| Cold start | Recorded, not a gate | If `adb` is at hand: `adb shell am start -W` (TotalTime) for the old and the new APK, in the PR; otherwise "no slowdown noticed" from AC-5 |
+| Cold start | Recorded, not a gate | If `adb` is at hand: `adb shell am start -W` (TotalTime) on the test phone, with the old APK before installing the new one and then with the new one, in the PR; otherwise "no slowdown noticed" from AC-5 |
 
 ## Failure modes
 
@@ -204,6 +217,8 @@ N/A: no caching change.
 | The new APK won't install over the old one | The phone can't update | `versionCode` 2 (Android blocks a lower one); A-1 for the signing key |
 | React Native 0.88 behaviour changes (W3C event dispatch, ScrollView keyboard insets) | UI glitches in forms | AC-5, with the keyboard open in every form |
 | An SDK 58 module behaves differently on the device | A broken feature | AC-5; fix in this PR or fall back (see "Architecture") |
+| Trivy or Grype flag a fixable HIGH or CRITICAL vulnerability whose fix was published after 2026-12-01 | AC-7 fails | Stop and show the human the package, versions and advisory; with their OK, take the fixed version despite the two-week rule and list it in the PR (decided 2026-12-15). Never ignore or suppress it |
+| A bad U2 (wrong EAS environment, local packages differing from the lockfile) | Every phone that installs the new APK runs a broken bundle | AC-6: `npm ci` before each update, the `.hbc` check and a smoke test with U2 running |
 
 ## Security
 
@@ -222,38 +237,43 @@ shows builds and updates under runtime `1.1.0`.
 
 1. PR. CI covers AC-1, AC-3 and AC-7; the PR quotes the local AC-2 output.
 2. The human checks there is no `mobile-app/android/` folder, builds an APK from the branch
-   (`eas build --profile production`), checks the build log shows the prebuild step and runtime
-   `1.1.0` (AC-4), installs it over the app on the test phone, runs AC-5, then AC-6 (U1, then U2).
-   Only the test phone has runtime `1.1.0`, so no other phone gets U1 or U2. The test phone is one
-   whose finance data is synced, using a throwaway transaction for AC-5: if the test needs another
-   build or a way back to `1.0.0`, uninstalling and reinstalling there loses nothing.
+   (`eas build --profile production`), and checks the build log shows the prebuild step and runtime
+   `1.1.0` (AC-4). On the test phone, they record the old APK's cold start (if `adb` is at hand),
+   install the new APK over it, run AC-5, then AC-6 (U1, then U2). Only the test phone has runtime
+   `1.1.0`, so no other phone gets U1 or U2. The test phone is one whose finance data is synced,
+   using throwaway data for the tests: if the test needs another build or a way back to `1.0.0`,
+   uninstalling and reinstalling there loses nothing. The PR records the commit the APK, U1 and U2
+   came from. Any later change under `mobile-app/` other than docs means a new APK and AC-5 and
+   AC-6 again.
 3. Merge.
 4. Install the APK that passed AC-5 on the other phones; rebuild and test again only if `mobile-app`
    changed on `main` in the meantime. Sync unsynced finance transactions first, in case a phone turns
-   out to need a reinstall (A-1). Phones that install it get U2, the newest update for runtime
-   `1.1.0`, which has the same code as the merge. Old APKs keep working (the backend doesn't
-   change) but get no more OTA updates: `eas update --branch production` from `main` targets runtime
-   `1.1.0` only.
+   out to need a reinstall (A-1). On each phone, check after the install that the session and the
+   theme choice survived: the phones may run different `1.0.0` builds. Phones that install it get
+   U2, the newest update for runtime `1.1.0`, which has the same code as the merge. Old APKs keep
+   working (the backend doesn't change).
 
-   A JS fix for a phone still on `1.0.0` must be published from the commit its APK was built from
-   (the build's page in the EAS dashboard shows it), or a branch off that commit. Not from `main`:
-   since #31, #33 and #35, `main` has SDK 58 modules the `1.0.0` APKs may not have, so an update from
-   `main` before this upgrade merges could crash those phones.
+   Updates for runtime `1.0.0`: none from now on (decided 2026-12-15). Nothing shows which build a
+   phone runs, and since #31, #33 and #35 `main` has SDK 58 modules the `1.0.0` APKs may not have,
+   so an update from `main` now could crash those phones. A phone that needs a fix gets the `1.1.0`
+   APK. After the merge, `eas update --branch production` from `main` targets runtime `1.1.0` only.
 
 Rollback: before step 4, revert the PR. After new APKs are installed, a downgrade needs an SDK 57
 build with `versionCode` 3, since Android won't install a lower one.
 
 Docs: this PR updates `mobile-app/README.md` where it names SDK 57 versions or behaviour (for example
-the `expo-file-system` v57 note), the Node requirement (now ^22.13 or ^24.3), the development setup
-(an SDK 58 Expo Go build or a development build), the new `build` script, and the version bump in its
-APK and OTA section. The `docs/CHANGELOG.md` entry follows the merge (workflow step 9).
+the `expo-file-system` v57 note), the Node requirement (now `^22.13`, `^24.3`, `^26` or `>=27`), the
+development setup (an SDK 58 Expo Go build or a development build), the local APK build's Android
+SDK needs (React Native 0.87 raised `compileSdk` and Build-Tools from 36 to 37), the new `build`
+script, the version bump and the "no more `1.0.0` updates" rule in its APK and OTA section. The
+`docs/CHANGELOG.md` entry follows the merge (workflow step 9).
 
 ## Test strategy
 
 | AC | Proof |
 |---|---|
 | AC-1 | `npm ci` locally and in CI (`pipeline/check-node.sh`) |
-| AC-2 | Run locally: `npx expo install --check` with `EXPO_OFFLINE=1`, `npx expo-doctor@1.21.9`, and a registry check of each changed lockfile version's publish date. Output in the PR (not in CI) |
+| AC-2 | Run locally with `EXPO_OFFLINE=1`: `npx expo install --check` and `npx expo-doctor@1.21.9`; plus a registry check of each changed lockfile version's publish date. Output in the PR (not in CI) |
 | AC-3 | CI runs `typecheck`, `test` and the new `build` (`check-node.sh` runs the scripts the app defines) |
 | AC-4 | `app.json` diff; the runtime version in the EAS build log (Rollout step 2) |
 | AC-5, AC-6 | The human's device tests, with the checklist in the PR |
@@ -262,7 +282,9 @@ APK and OTA section. The `docs/CHANGELOG.md` entry follows the merge (workflow s
 Characterization test, written before the upgrade and passing on SDK 57: `ThemeProvider` in `system`
 mode gives the dark theme when `useColorScheme()` returns `"dark"`, and the light theme for `"light"`
 and for `null`. React Native 0.87 changed what that hook returns, so the test must still pass
-unchanged on SDK 58.
+unchanged on SDK 58. SDK 57's types don't allow `null` from the hook, so the test mocks it with an
+untyped `jest.mock` factory (or a cast), and it passes both `npm run typecheck` and `npm test` on
+SDK 57 in its own commit, before the upgrade commit.
 
 ## Design review
 
