@@ -27,13 +27,15 @@ Users see no feature or behaviour change.
 - **AC-2** Given the upgraded `package.json` and lockfile:
   - When `npx expo install --check` runs with `EXPO_OFFLINE=1` (so it compares against the installed
     SDK 58.1.0's own list, A-2), Then it reports no package out of line.
-  - When `npx expo-doctor@1.21.9` runs with `EXPO_OFFLINE=1`, Then it reports no problem, except
-    that any dependency-version warning may name only 58.1.3's versions: `expo ~58.1.3`,
+  - When `npx expo-doctor@1.21.9` runs with `EXPO_OFFLINE=1`, Then it reports no problem. Its
+    version check runs the project's `expo install --check` with the same environment, so no
+    dependency-version warning is expected; one naming 58.1.3's versions (`expo ~58.1.3`,
     `react-native 0.88.2`, `expo-file-system ~58.0.18`, `expo-secure-store ~58.0.4`,
-    `expo-sqlite ~58.0.19`, `expo-status-bar ~58.0.6`, `react-native-screens ~4.31.0` (A-2). The PR
-    quotes its output.
+    `expo-sqlite ~58.0.19`, `expo-status-bar ~58.0.6`, `react-native-screens ~4.31.0`) means
+    `EXPO_OFFLINE` didn't reach it, and the run is repeated. The PR quotes its output.
   - Every package version the lockfile adds or changes was published on or before 2026-12-01
-    (checked against the npm registry, list in the PR).
+    (checked against the npm registry, list in the PR), except a newer fixed version the human
+    approved under the vulnerability rule in "Failure modes", which the PR lists.
 - **AC-3** Given the upgrade, When `npm run typecheck`, `npm test` and `npm run build` run, Then all
   three succeed, with the existing tests unchanged plus the characterization test in "Test
   strategy". `build` is a new script, `expo export --platform android`, so CI bundles the app on
@@ -147,9 +149,14 @@ Users see no feature or behaviour change.
 - **A-7** Node: `mise.toml` pins Node 24, which mise resolves to 24.24.0; SDK 58 needs
   `^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0` (`expo@58.1.0`'s `engines`). CI uses the same mise pin.
 - **A-8** Development runs: Expo's API lists an Expo Go build for SDK 58. Whether the Play Store's
-  Expo Go currently supports SDK 58 wasn't checked; the README says to use an SDK 58 Expo Go build
-  or a development build. The device tests use an EAS APK, not Expo Go.
+  Expo Go currently supports SDK 58 wasn't checked; the updated README will say to use an SDK 58
+  Expo Go build or a development build. The device tests use an EAS APK, not Expo Go.
 - **A-9** No ADR: the change is reversible (see "Rollout").
+- **A-10** AC-5 runs against the family's live backend. Register creates an account and forgot
+  password creates a reset request, each sending the admin a Telegram message; accepting and
+  rejecting a friend request needs a second account. The tests use throwaway accounts (one of them
+  for change password, so no real password changes), and the human removes those accounts and
+  their data in PostgreSQL afterwards, as the admin usually does.
 
 ## Open questions
 
@@ -224,7 +231,7 @@ N/A: no caching change.
 
 | Threat (STRIDE) | Where | Mitigation |
 |---|---|---|
-| Tampering: a compromised package version | npm install | Versions from Expo's SDK 58.1.0 list, all at least two weeks old (A-2, checked by AC-2), pinned exactly by the committed lockfile; CI runs Trivy and Grype. (The new-dependency check only looks at newly added package names, so it doesn't apply here.) |
+| Tampering: a compromised package version | npm install | Versions from Expo's SDK 58.1.0 list, all at least two weeks old (A-2, checked by AC-2), pinned exactly by the committed lockfile; CI runs Trivy and Grype. The new-dependency check looks only at newly added package names: here just `expo-font` (first published 2018), which it accepts. |
 | Spoofing: a different APK replaces the app | Sideloaded install | Same EAS keystore; Android refuses an update signed with another key |
 | Information disclosure or lockout: tokens after the update | `expo-secure-store` | The phones' native module changes from the version in their APK (SDK 57's, unless it was built after #31) to 58.0.3. AC-5 checks the session survives the update |
 
@@ -249,7 +256,9 @@ shows builds and updates under runtime `1.1.0`.
 4. Install the APK that passed AC-5 on the other phones; rebuild and test again only if `mobile-app`
    changed on `main` in the meantime. Sync unsynced finance transactions first, in case a phone turns
    out to need a reinstall (A-1). On each phone, check after the install that the session and the
-   theme choice survived: the phones may run different `1.0.0` builds. Phones that install it get
+   theme choice survived: the phones may run different `1.0.0` builds. If they didn't, stop
+   installing on the remaining phones, log in again on that phone, and fix it in a new `1.1.0` APK
+   (`versionCode` 3, tested as in step 2) before going on. Phones that install it get
    U2, the newest update for runtime `1.1.0`, which has the same code as the merge. Old APKs keep
    working (the backend doesn't change).
 
@@ -265,7 +274,9 @@ Docs: this PR updates `mobile-app/README.md` where it names SDK 57 versions or b
 the `expo-file-system` v57 note), the Node requirement (now `^22.13`, `^24.3`, `^26` or `>=27`), the
 development setup (an SDK 58 Expo Go build or a development build), the local APK build's Android
 SDK needs (React Native 0.87 raised `compileSdk` and Build-Tools from 36 to 37), the new `build`
-script, the version bump and the "no more `1.0.0` updates" rule in its APK and OTA section. The
+script, and in its APK and OTA section: the version bump, the "no more `1.0.0` updates" rule, and
+the rule behind it, that any change to native dependencies or native config (`app.json` plugins)
+needs a `version` and `versionCode` bump and a new APK before the next `eas update`. The
 `docs/CHANGELOG.md` entry follows the merge (workflow step 9).
 
 ## Test strategy
@@ -289,4 +300,6 @@ SDK 57 in its own commit, before the upgrade commit.
 ## Design review
 
 <!-- Paste the 3-line summary from ai/agents/design-reviewer.md here. -->
-Design review verdict:
+Design review verdict: APPROVE (fourth review: 0 Blocker, 0 Major, 6 Minor; the 6 Minor findings and the reviewer's question about test accounts (A-10) were applied afterwards)
+Date: 2026-12-15
+Reviewer: Claude Code, Claude Opus 5.5 (claude-opus-5-5), fresh session per review; earlier reviews the same day: APPROVE WITH CHANGES three times, each fixed
