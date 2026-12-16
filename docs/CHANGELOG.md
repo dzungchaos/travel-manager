@@ -113,3 +113,21 @@ Trước bản này, mobile-app chỉ chạy được qua Expo dev client (Metro
 `web-app` trước đó chưa có dark mode (chỉ mobile có từ 2026-09-07). Thêm `ThemeContext.jsx` (giữ trạng thái sáng/tối, mặc định theo `prefers-color-scheme`, lưu lựa chọn ở `localStorage`), nút bật/tắt ở Header, map sang `theme.darkAlgorithm`/`defaultAlgorithm` của antd. Đổi màu chủ đạo toàn app (cả web lẫn mobile) sang xanh cốm — `#6E9B4E` (light) / `#9ACB74` (dark) trên web, cùng seed màu với `mobile-app/src/theme/palette.ts`.
 
 Rà lại theo yêu cầu chống hardcode màu đã chốt trước đó (2026-09-07, lúc đầu chỉ áp cho mobile): phát hiện và sửa 6 chỗ hardcode hex trên web (`Header.jsx` nền trắng cứng, `FinancePage.jsx`/`CategoryBreakdownChart.jsx` màu xanh lá/đỏ cứng, `ExpenseList.jsx`/`PlaceList.jsx`/`TripMemberPicker.jsx` màu xám `#999` cứng) — cùng dạng lỗi đã gặp ở mobile, giờ áp dụng luôn cho web. Xem `web-app/CLAUDE.md` §7.
+
+## 2026-12-16
+
+### Mobile: nâng cấp lên Expo SDK 58 (app 1.1.0)
+
+`mobile-app` chuyển từ Expo SDK 57 (React Native 0.86.2, React 19.2.3) lên SDK 58.1.0 (React Native 0.88.1, React 19.3.0), mọi package do Expo quản lý theo đúng phiên bản SDK 58.1.0 quy định. Người dùng không thấy tính năng hay hành vi nào thay đổi. Xem [design doc](./superpowers/specs/2026-12-15-expo-sdk-58-upgrade-design.md).
+
+**Vì sao nâng cả SDK một lần**: Dependabot nâng từng package riêng lẻ. PR #37 (chỉ nâng `react-native` lên 0.88.1) không cài được (`npm ci` lỗi), vì React Native 0.88.1 cần React `^19.3.0` trong khi SDK 57 ghim React 19.2.3. Trước đó các PR Dependabot #31, #33, #35 (đã merge) còn đưa module của SDK 58 (`expo-secure-store`, `expo-splash-screen`) và `@react-native-community/datetimepicker` 9.3.0 vào app SDK 57 mà không gì phát hiện ra: npm vẫn chấp nhận, còn CI không build app native. Để lần sau CI bắt được, thêm script `npm run build` (`expo export --platform android`): CI giờ bundle app trên mọi PR, kể cả PR của Dependabot.
+
+**Phải cài APK mới**: `app.json` lên `version` `1.1.0` và `android.versionCode` `2`, nên runtime version thành `1.1.0`. Bản OTA (`eas update`) từ `main` giờ chỉ tới máy đã cài APK `1.1.0`. Máy còn APK `1.0.0` vẫn chạy bình thường (backend không đổi) nhưng **không nhận thêm bản OTA nào nữa**, vì `main` đã có native module mà các APK đó có thể không có; máy nào cần bản sửa lỗi thì cài APK `1.1.0`. Quy tắc từ giờ: đổi dependency native hoặc cấu hình native (`plugins` trong `app.json`) thì tăng `version` + `versionCode` và build APK mới trước lần `eas update` tiếp theo. Xem `mobile-app/README.md` mục "Build APK + cập nhật OTA".
+
+**Thay đổi code**: chỉ một dòng. `ListEmptyComponent` trong `mobile-app/src/screens/trips/TripNotesScreen.tsx` đổi `null` thành `undefined`, vì type của React Native 0.87+ không nhận `null` nữa (hành vi không đổi). Thêm test `mobile-app/__tests__/context/ThemeContext.test.tsx` (viết và chạy xanh trên SDK 57 trước khi nâng cấp) ghim cách chế độ theme "Hệ thống" theo chế độ sáng/tối của máy, kể cả khi `useColorScheme()` trả về `null` (React Native 0.87+ có thể trả `null`) thì dùng theme sáng.
+
+**Môi trường dev**: Node `^22.13`, `^24.3`, `^26` hoặc `>=27`; Expo Go bản hỗ trợ SDK 58 (hoặc bản build debug qua `npm run android`); build APK local cần Android Platform 37 + Build-Tools 37. Xem `mobile-app/README.md`.
+
+**Đã verify** (PR #43): CI xanh cả 12 check, `bash pipeline/check-all.sh` pass ở máy local; `npm ci` từ đầu không cần `--force`/`--legacy-peer-deps`; `expo install --check` và `expo-doctor` 1.21.9 không báo lỗi; `npm run typecheck`, `npm test` (11 test) và `npm run build` đều pass; mọi phiên bản package lockfile thêm hoặc đổi đều phát hành trên npm trước 2026-12-01.
+
+TODO(docs): kết quả cài APK lên điện thoại test (AC-5) và test OTA U1/U2 (AC-6) chưa được ghi trong PR #43; bổ sung vào đây khi đã chạy.
