@@ -1,7 +1,7 @@
 # Design: Clear the Tomcat and plist vulnerability findings
 
-Status: In review
-Approved by:
+Status: Approved
+Approved by: Dzung
 Brief: N/A: asked for in chat on 2026-12-22, after `pipeline/scan-vulns.sh` (Trivy) failed on `main` (1b5f192).
 
 ## Goal
