@@ -13,7 +13,7 @@ Quản lý: đăng ký/đăng nhập, đổi mật khẩu, quên mật khẩu (k
 
 ## 2. Công nghệ
 
-- Java 21 (SDK 21.0.12), Spring Boot 4.1.0, Maven
+- Java 21 (SDK 21.0.12), Spring Boot 4.2.1, Maven
 - PostgreSQL — schema `user_service`
 - Redis — lưu refresh token (kèm khả năng revoke), lưu `PasswordResetRequest` với TTL
 - Spring Security + JJWT (hoặc thư viện JWT tương đương) để phát hành/verify token

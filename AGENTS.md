@@ -39,7 +39,7 @@
     was written when this was a polyrepo on GitLab; it is now this single GitHub repository.
   - Out of scope for now: iOS, CMS, email/SMS OTP, high load or multi-region, photos for places,
     fine-grained roles.
-- **Spring Boot version:** 4.1.0 (Java 21, Maven wrapper in each service)
+- **Spring Boot version:** 4.2.1 (Java 21, Maven wrapper in each service)
 - **Frontend:** React (Vite) in JavaScript (`web-app`). Also `mobile-app`: React Native (Expo) in
   TypeScript, Android only.
 

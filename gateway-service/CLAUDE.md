@@ -16,7 +16,7 @@ Trách nhiệm:
 ## 2. Công nghệ
 
 - Java 21 (SDK 21.0.12)
-- Spring Boot 4.1.0 (dùng `spring-cloud-starter-gateway` hoặc tương đương cho routing — Claude Code lựa chọn bản phù hợp với Spring Boot 4.1.0 khi setup, kiểm tra tính tương thích trước khi thêm dependency)
+- Spring Boot 4.2.1 (dùng `spring-cloud-starter-gateway` hoặc tương đương cho routing — Claude Code lựa chọn bản phù hợp với Spring Boot 4.2.1 khi setup, kiểm tra tính tương thích trước khi thêm dependency)
 - Build: Maven
 - Redis: dùng để xác thực refresh token / kiểm tra access token có bị revoke hay không (nếu áp dụng blacklist)
 - Không có database riêng — Gateway không lưu business data.
