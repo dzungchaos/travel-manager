@@ -131,3 +131,23 @@ Rà lại theo yêu cầu chống hardcode màu đã chốt trước đó (2026-
 **Đã verify** (PR #43): CI xanh cả 12 check, `bash pipeline/check-all.sh` pass ở máy local; `npm ci` từ đầu không cần `--force`/`--legacy-peer-deps`; `expo install --check` và `expo-doctor` 1.21.9 không báo lỗi; `npm run typecheck`, `npm test` (11 test) và `npm run build` đều pass; mọi phiên bản package lockfile thêm hoặc đổi đều phát hành trên npm trước 2026-12-01.
 
 TODO(docs): kết quả cài APK lên điện thoại test (AC-5) và test OTA U1/U2 (AC-6) chưa được ghi trong PR #43; bổ sung vào đây khi đã chạy.
+
+## 2026-12-22
+
+### Xử lý 2 cảnh báo lỗ hổng: Tomcat (4 service backend) và `plist` (mobile-app)
+
+4 service backend lên Spring Boot 4.2.1 (từ 4.2.0), kéo theo Tomcat 11.0.30 (từ 11.0.27). `mobile-app` ghim `plist` ở 5.0.1 (từ 3.1.1) qua `overrides` trong `package.json`. Người dùng không thấy tính năng hay hành vi nào thay đổi; không đổi API, không có migration. Xem [design doc](./superpowers/specs/2026-12-22-tomcat-plist-vulnerabilities-design.md).
+
+**Mức ảnh hưởng thực tế**: không thấy lỗ hổng nào khai thác được trong hệ thống này.
+- **CVE-2026-118028** (critical, Tomcat): lỗi nằm ở `RewriteValve`, không service nào cấu hình thành phần này.
+- **CVE-2026-124078** (high, `plist`): báo động nhầm với bản 3.1.1. Cảnh báo tính mọi bản dưới 5.0.1, nhưng parser có lỗi chỉ xuất hiện từ bản 5.0.0.
+
+**Backend phải khởi động lại mới chạy bản mới**: merge không đổi gì ở backend đang chạy. Làm theo bước 3 mục "Rollout" trong design doc, không dùng `docs/start-all.bat` hay `docs/check-system.bat`: `docs/start-all.ps1` còn trỏ tới thư mục cũ trên ổ `D:`.
+
+**Mobile không cần APK mới hay bản OTA**: bundle Android trước và sau thay đổi giống hệt nhau.
+
+**Khi nào bỏ `overrides`**: khi `simple-plist` chấp nhận `plist` 5.0.1 trở lên (bản 1.3.1 đang dùng vẫn đòi `^3.0.5`).
+
+**Đã verify** (PR #55): CI xanh cả 12 check, `bash pipeline/check-all.sh` pass ở máy local. Trivy chạy local, với Maven repository đã có đủ dependency, không còn báo lỗ hổng nào; jar của cả 4 service chỉ chứa Tomcat 11.0.30. Riêng phần Tomcat chỉ được chứng minh ở máy local: job Trivy trên CI không thấy dependency Maven, còn `.grype.yaml` đang bỏ qua CVE-2026-118028.
+
+TODO(docs): kết quả khởi động lại backend thật (AC-7) chưa có; bổ sung vào đây khi đã chạy.
