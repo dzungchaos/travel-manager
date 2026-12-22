@@ -57,7 +57,7 @@ Vì polyrepo, các service giao tiếp với nhau **hoàn toàn qua HTTP (REST)*
 
 ### 4.2 Công nghệ Backend (áp dụng cho cả 3 service)
 - Java 21 (SDK 21.0.12)
-- Spring Boot 4.1.0
+- Spring Boot 4.2.1
 - Build: Maven
 - Database: PostgreSQL (local)
 - Cache: Redis (local) — refresh token, dữ liệu tra cứu nhiều/ít đổi

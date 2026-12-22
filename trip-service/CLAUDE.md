@@ -10,7 +10,7 @@ Service này **không tự quản lý User/Friendship** — khi cần thông tin
 
 ## 2. Công nghệ
 
-- Java 21 (SDK 21.0.12), Spring Boot 4.1.0, Maven
+- Java 21 (SDK 21.0.12), Spring Boot 4.2.1, Maven
 - PostgreSQL — schema `trip_service`
 - Redis — cache danh mục (category enum nếu cần), cache kết quả tính công nợ nếu muốn tối ưu (không bắt buộc ở bản đầu)
 - `WebClient`/`RestTemplate` để gọi `user-service` khi cần validate/lấy thông tin user
