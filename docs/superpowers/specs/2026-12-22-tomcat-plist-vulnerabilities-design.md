@@ -117,7 +117,8 @@ flowchart LR
 `xcode` makes one call through it, to read a version name from an iOS Core Data model, which this
 Android-only app doesn't have. `@expo/config-plugins` loads `xcode` only when it is needed: evaluating
 the config (`npx expo config --type introspect`) loads none of the three. Whether an Android build on EAS
-loads them wasn't traced; AC-5 shows it would work.
+loads them wasn't traced. If it does, AC-5 shows that it works on Node 24, and A-7 covers the Node 22 on
+EAS.
 
 Alternatives considered:
 
@@ -128,7 +129,7 @@ Alternatives considered:
 | Tomcat: wait until 2026-12-31, when 4.2.1 is two weeks old | Rejected: CI would pass without it (A-9), but the local `check-all.sh`, part of the definition of done, would fail until then. The owner still decides when to restart the backend. |
 | **plist: override to 5.0.1** | Chosen (A-3). The first fixed version, published 2026-11-06. |
 | plist: an exception in `.trivyignore` | Rejected: accurate, because 3.1.1 isn't affected, but an entry with an expiry date has to be renewed until `simple-plist` moves on, and its last release was in 2022. |
-| plist: wait for an update of `simple-plist` or `xcode` | Rejected: the newest releases (1.3.1 and 4.0.0) still lead to `plist` 3. |
+| plist: wait for an update of `simple-plist` or `xcode` | Rejected: the `latest` releases (1.3.1 and 4.0.0), and `simple-plist` 1.4.0, still lead to `plist` 3. |
 
 ## API
 
@@ -156,7 +157,7 @@ N/A: no caching change. Refresh tokens stay in Redis as they are.
 | A patch release in Spring Boot 4.2.1 changes behaviour the tests don't cover | A broken feature after the restart | AC-3 before the merge, the smoke test in Rollout step 3 after it, then the rollback below |
 | Maven Central can't be reached at the restart | The service doesn't start, because `mvn spring-boot:run` can't download the new jars | Rollout step 3 downloads them before stopping anything |
 | `docs/start-all.bat` or `docs/check-system.bat` is used for the restart | The wrong folder starts (A-4). If the gateway doesn't answer in time, `start-all.ps1` also replaces the Cloudflare tunnel, changes the Vercel variable and redeploys the web app; `check-system.bat` runs it when any check fails | Rollout step 3 uses neither |
-| `plist` 5 can't be loaded on EAS Build | The APK build stops with an error; phones aren't affected | A-7 and AC-5; set `node` in `eas.json` to the version in `mise.toml` |
+| `plist` 5 can't be loaded on EAS Build | The APK build stops with an error; phones aren't affected | A-7; set `node` in `eas.json` to a full version, such as 24.24.0 (what `mise.toml` resolves to today) |
 | A later Expo release needs another `plist` version | `npm` keeps forcing 5.0.1 | Remove the override once `simple-plist` accepts 5.0.1 or newer; the commit message says so |
 
 ## Security
@@ -181,7 +182,10 @@ Boot and Tomcat versions at the start, is in its `run.log`.
    each service (AC-2), the two bundle names (AC-4) and the command in AC-5.
 2. Merge. The live backend doesn't change yet (A-4).
 3. On the old PC, at a time the owner picks, in the clone on `E:`:
-   - check that each of the four service folders has its `.env`;
+   - check that each of the four service folders has its `.env`, and copy in any that is missing:
+     `run-service.ps1` skips a missing one without a message;
+   - check that each folder has a `run.log`. If one is missing, that service was started from another
+     folder: note which one, because a rollback starts it from there;
    - note the current commit (`git log -1`) and the Spring Boot version in each `run.log`, then run
      `git pull`. This also brings every other change merged since the services were last started;
    - in each service folder run `mvn dependency:go-offline`, which downloads the new jars while the old
@@ -190,6 +194,7 @@ Boot and Tomcat versions at the start, is in its `run.log`.
      `finance-service`'s 8283). Leave Redis, PostgreSQL and `cloudflared` running;
    - start each service in its own window, `gateway-service` last:
      `powershell -ExecutionPolicy Bypass -File docs\run-service.ps1 -ServiceDir <full path of the service folder>`;
+   - note the time from the first stop to the last `UP`;
    - check that `http://localhost:<port>/actuator/health` says `UP` on all four ports, and that each
      `run.log` names Tomcat 11.0.30;
    - on a phone: log in, open a trip, sync a throwaway finance transaction, and download an Excel
@@ -207,13 +212,22 @@ No new automated test: the change is versions only, and AC-1 is the check that f
 
 | AC | Proof |
 |---|---|
-| AC-1 | Local only (A-9): `pipeline/check-java.sh`, then `pipeline/scan-vulns.sh`; exit 1 on `main`, exit 0 on the branch. Trivy is the proof for CVE-2026-118028, because `.grype.yaml` ignores it |
+| AC-1 | Local only (A-9): `pipeline/check-java.sh`, then `pipeline/scan-vulns.sh`; exit 1 on `main`, exit 0 on the branch. The script prints only counts, so the first command below lists the Tomcat version Trivy resolved in each service. Trivy is the proof for CVE-2026-118028, because `.grype.yaml` ignores it |
 | AC-2 | Local: `unzip -l` on each jar. Local and CI: `pipeline/scan-grype.sh --built` |
 | AC-3 | `pipeline/check-java.sh`, locally and in CI |
 | AC-4 | `pipeline/check-node.sh mobile-app`, locally and in CI; the bundle names of both builds, compared in the PR |
-| AC-5 | Local, the command below. A fuller sample with every value type was also compared on both versions: only binary values differ (`Uint8Array` instead of `Buffer`), and nothing here reads them |
+| AC-5 | Local, the second command below. A fuller sample with every value type was also compared on both versions: only binary values differ (`Uint8Array` instead of `Buffer`), and nothing here reads them |
 | AC-6 | The PR's checks, and `bash pipeline/check-all.sh` |
 | AC-7 | The human's checks in Rollout step 3 |
+
+AC-1, in the repository root after `pipeline/check-java.sh`, in Git Bash (four lines with 11.0.30):
+
+```bash
+mise exec -- trivy fs --quiet --scanners vuln --offline-scan --list-all-pkgs --format json \
+  --skip-dirs '**/node_modules' . |
+  mise exec -- jq -r '.Results[] | .Target as $t | .Packages[]? |
+    select(.Name == "org.apache.tomcat.embed:tomcat-embed-core") | "\($t) \(.Version)"'
+```
 
 AC-5, in `mobile-app` after `npm ci`, in Git Bash:
 
@@ -235,6 +249,6 @@ works in the terminal.
 ## Design review
 
 <!-- Paste the 3-line summary from ai/agents/design-reviewer.md here. -->
-Design review verdict: APPROVE WITH CHANGES (first review: 0 Blocker, 4 Major, 4 Minor; all applied, second review pending)
+Design review verdict: APPROVE (second review: 0 Blocker, 0 Major, 5 Minor; the 5 Minor findings were applied afterwards. First review the same day: APPROVE WITH CHANGES, 4 Major and 4 Minor, all fixed)
 Date: 2026-12-22
-Reviewer: Claude Code, Claude Opus 5.6 (claude-opus-5-6), separate review agent that did not write the design
+Reviewer: Claude Code, Claude Opus 5.6 (claude-opus-5-6), a fresh review agent for each review, neither of which wrote the design
