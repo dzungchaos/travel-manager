@@ -1,9 +1,15 @@
 # Design: <feature name>
 
 Status: Draft
-<!-- Draft -> In review -> Approved. Only a human sets Approved. -->
+<!-- Draft -> In review -> Approved. Only a human sets Approved.
+     Later, when another design replaces this one: Superseded, with "Superseded by: <that doc>". -->
 Approved by:
 Brief: docs/briefs/<feature>.md
+<!-- Or "N/A: <reason>". CI checks that the brief exists, and that this doc changes when it does. -->
+Supersedes:
+<!-- The path of an earlier design doc whose behaviour this one changes; else leave it empty.
+     That doc then gets "Superseded by: <this doc>": with "Status: Superseded" when nothing of it
+     still holds, or with the replaced criteria, "(AC-2, AC-4)", when the rest does. -->
 
 <!--
 Every "##" section below is required (pipeline/check-design-docs.sh checks them).
@@ -13,6 +19,9 @@ If a section doesn't apply, write "N/A: <reason>". Keep it short: diagrams and t
 ## Goal
 
 ## Acceptance criteria
+<!-- Number them AC-1, AC-2, …: a test must name each id, and CI checks that
+     (pipeline/check-lane.sh). Only where no automated test can check a criterion, write "(manual)"
+     after its id and say in "Test strategy" how it is checked by hand. -->
 - **AC-1** Given … When … Then …
 
 ## Assumptions

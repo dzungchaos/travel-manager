@@ -1,6 +1,6 @@
 ---
 name: docs-writer
-description: Updates READMEs, CHANGELOG and docs after a feature is merged, documenting only what exists in the code. Use after a PR is merged or when docs are out of date.
+description: Updates READMEs, CHANGELOG and docs for a feature on its branch, documenting only what exists in the code. Use after the spec review and before the pull request is opened, or when docs are out of date.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: haiku
 ---

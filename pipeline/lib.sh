@@ -157,6 +157,71 @@ path_matches() {
   return 1
 }
 
+# The apps this run builds and tests, as "name path" lines like app_list. On a pull/merge request
+# (or locally with BASE_BRANCH set) these are the apps the change touches, unless
+# CHANGED_APPS_ONLY is false. Every app is built when the change touches a file outside the app
+# folders that can affect a build (the pipeline, CI files, tool versions, API contracts, anything
+# in CHANGED_APPS_SHARED_PATHS), and on every other run, such as a push to the main branch.
+selected_apps() {
+  local apps base file name path hit all="" touched=" " skipped=""
+  apps=$(app_list)
+  base=""
+  if [ "${CHANGED_APPS_ONLY:-true}" = true ] && [ -n "$apps" ]; then base=$(pr_merge_base); fi
+  if [ -z "$base" ]; then
+    [ -z "$apps" ] || printf '%s\n' "$apps"
+    return 0
+  fi
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    if path_matches "$file" "${CHANGED_APPS_SHARED_PATHS:-}"; then all=$file; break; fi
+    hit=""
+    while read -r name path; do
+      [ -n "$name" ] || continue
+      case "$path" in
+        .) hit=$name ;;
+        *) case "$file" in "$path"/*) hit=$name ;; esac ;;
+      esac
+      [ -z "$hit" ] || break
+    done <<<"$apps"
+    if [ -n "$hit" ]; then
+      touched="$touched$hit "
+      continue
+    fi
+    # Files that no app's build or tests read.
+    case "$file" in docs/* | ai/* | e2e/* | perf/* | k8s/* | *.md) ;; *) all=$file; break ;; esac
+  done < <(git diff --name-only --no-renames "$base" HEAD)
+  if [ -n "$all" ]; then
+    info "This change touches $all, which can affect every app: all apps are checked." >&2
+    printf '%s\n' "$apps"
+    return 0
+  fi
+  while read -r name path; do
+    [ -n "$name" ] || continue
+    case "$touched" in
+      *" $name "*) echo "$name $path" ;;
+      *) skipped="$skipped $name" ;;
+    esac
+  done <<<"$apps"
+  [ -z "$skipped" ] || info "Not changed here, so not checked in this run (CHANGED_APPS_ONLY):$skipped" >&2
+  return 0
+}
+
+# section_body <file> <section name>: the text of that "## " section of a Markdown file, without
+# <!-- comments --> and blank lines.
+section_body() {
+  awk -v want="$2" '
+    {
+      start_in_comment = c; line = $0; out = ""
+      while (line != "") {
+        if (c) { i = index(line, "-->"); if (!i) break; line = substr(line, i + 3); c = 0 }
+        else { i = index(line, "<!--"); if (!i) { out = out line; break }
+               out = out substr(line, 1, i - 1); line = substr(line, i + 4); c = 1 }
+      }
+      if (!start_in_comment && $0 ~ /^## /) { f = (tolower(substr($0, 4)) ~ "^ *" tolower(want)); next }
+      if (f) print out
+    }' "$1" | grep -v '^[[:space:]]*$' || true
+}
+
 # Installs a Node app's dependencies from its lockfile (run inside the app folder).
 # Sets NODE_PM to npm, pnpm or yarn.
 node_install() {

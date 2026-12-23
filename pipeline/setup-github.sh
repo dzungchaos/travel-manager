@@ -20,10 +20,11 @@ echo "2) Dependabot alerts and security updates"
 gh api -X PUT "repos/$REPO/vulnerability-alerts" >/dev/null 2>&1 && echo "   alerts on" || echo "   could not enable alerts (skipped)"
 gh api -X PUT "repos/$REPO/automated-security-fixes" >/dev/null 2>&1 && echo "   security updates on" || echo "   could not enable security updates (skipped)"
 
-echo "3) Labels: $APPROVAL_LABEL, $API_BREAKING_LABEL, $FAST_LANE_LABEL"
+echo "3) Labels: $APPROVAL_LABEL, $API_BREAKING_LABEL, $FAST_LANE_LABEL, $MIDDLE_LANE_LABEL"
 gh label create "$APPROVAL_LABEL" --color B60205 --description "A human reviewed changes to protected pipeline files" --force >/dev/null && echo "   done"
 gh label create "$API_BREAKING_LABEL" --color D93F0B --description "A human accepted a breaking API change (with a versioning plan)" --force >/dev/null && echo "   $API_BREAKING_LABEL done"
 gh label create "$FAST_LANE_LABEL" --color 0E8A16 --description "Small change that skipped the design steps; CI checks it stays small" --force >/dev/null && echo "   $FAST_LANE_LABEL done"
+gh label create "$MIDDLE_LANE_LABEL" --color 1D76DB --description "Contained change with a short design doc and one design review; CI checks it stays contained" --force >/dev/null && echo "   $MIDDLE_LANE_LABEL done"
 
 echo "4) Protect main: PR required, 'All checks passed' required, no force-push or deletion"
 ruleset=$(mktemp)

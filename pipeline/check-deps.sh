@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# On pull/merge requests: checks that newly added npm packages exist and are established
-# (guards against hallucinated or typo-squatted package names).
+# On pull/merge requests: checks that newly added npm packages and Maven artifacts (pom.xml,
+# Gradle build files and version catalogs) exist and are established: a guard against
+# hallucinated or typo-squatted names.
 # Locally: BASE_BRANCH=main bash pipeline/check-deps.sh
 . "$(dirname "$0")/lib.sh"
 

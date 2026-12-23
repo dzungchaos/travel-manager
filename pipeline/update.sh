@@ -368,8 +368,50 @@ request_target() {
   esac
 }
 
+# Closes the open requests for earlier releases: the new one replaces them. Their branches stay,
+# for anything a person merged by hand there. A request that can't be closed is only a warning.
+close_older_requests() { # <branch of the new request> <its address, if known>
+  local keep=$1 note n older
+  note="Replaced by the update to $new${2:+: $2}. If you merged files by hand on this branch, do it again on the new one."
+  if [ "$CI_PLATFORM" = github ]; then
+    if ! older=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName \
+      --jq ".[] | select(.headRefName | startswith(\"pipeline-update/\")) | select(.headRefName != \"$keep\") | .number" 2>/dev/null); then
+      warn "Couldn't list the open update requests: close the older ones by hand."
+      return 0
+    fi
+    for n in $older; do
+      if gh pr close "$n" --repo "$GITHUB_REPOSITORY" --comment "$note" >/dev/null; then
+        info "Closed the older update request #$n."
+      else
+        warn "Couldn't close the older update request #$n: close it by hand."
+      fi
+    done
+  elif [ -n "${CI_API_V4_URL:-}" ] && has node; then
+    # GitLab: its API, with the same token (it needs the "api" scope for this).
+    node -e '
+      const [api, project, token, keep, note] = process.argv.slice(1);
+      const call = async (method, path, body) => {
+        const r = await fetch(api + "/projects/" + project + path, { method, body: body && JSON.stringify(body),
+          headers: { "PRIVATE-TOKEN": token, "Content-Type": "application/json" } });
+        if (!r.ok) throw new Error(method + " " + path.split("?")[0] + ": HTTP " + r.status);
+        return r.json();
+      };
+      (async () => {
+        const open = await call("GET", "/merge_requests?state=opened&per_page=100");
+        for (const mr of open.filter((m) => m.source_branch.startsWith("pipeline-update/") && m.source_branch !== keep)) {
+          await call("POST", "/merge_requests/" + mr.iid + "/notes", { body: note });
+          await call("PUT", "/merge_requests/" + mr.iid, { state_event: "close" });
+          console.log("Closed the older update request !" + mr.iid + ".");
+        }
+      })().catch((e) => { console.error(e.message); process.exit(1); });
+    ' "$CI_API_V4_URL" "$CI_PROJECT_ID" "$PIPELINE_UPDATE_TOKEN" "$keep" "$note" ||
+      warn "Couldn't close the older update requests (PIPELINE_UPDATE_TOKEN needs the 'api' scope for that): close them by hand."
+  fi
+  return 0
+}
+
 open_request() {
-  local branch="pipeline-update/$new" title="Update the AI pipeline to $new" url base user token
+  local branch="pipeline-update/$new" title="Update the AI pipeline to $new" url base user token request=""
   request_target
   if git_auth "$user" "$token" ls-remote --exit-code --heads "$url" "$branch" >/dev/null 2>&1; then
     info "Branch $branch already exists: the request for $new was opened before."
@@ -384,7 +426,8 @@ open_request() {
     -c user.email="ai-pipeline-update@noreply.invalid" commit -q -F "$work/message"
   if [ "$CI_PLATFORM" = github ]; then
     git_auth "$user" "$token" -C "$project" push -q "$url" "HEAD:refs/heads/$branch"
-    gh pr create --repo "$GITHUB_REPOSITORY" --base "$base" --head "$branch" --title "$title" --body-file "$work/report.md"
+    request=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$base" --head "$branch" --title "$title" --body-file "$work/report.md")
+    [ -z "$request" ] || echo "$request"
   else
     git_auth "$user" "$token" -C "$project" push -q \
       -o merge_request.create -o "merge_request.target=$base" -o "merge_request.title=$title" \
@@ -392,6 +435,7 @@ open_request() {
       "$url" "HEAD:refs/heads/$branch"
   fi
   info "Opened the request for $new from branch $branch."
+  close_older_requests "$branch" "$request"
 }
 
 apply_release() {

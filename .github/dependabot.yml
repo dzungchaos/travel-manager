@@ -3,6 +3,8 @@ updates:
   # ai-pipeline:begin: pipeline updates replace this block; put this project's entries below it
   # Each entry waits 14 days before proposing a new release, because brand-new releases can be
   # malicious or broken. Security updates ignore the cooldown, so CVE fixes still arrive at once.
+  # Each entry's minor and patch updates come in one pull request (the group); a major update
+  # still gets its own, because it is the one that may need changes in the code.
 
   # Keeps the SHA-pinned actions in .github/workflows up to date (weekly PRs).
   - package-ecosystem: github-actions
@@ -11,6 +13,13 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 
   # End-to-end test dependencies (Playwright)
   - package-ecosystem: npm
@@ -19,6 +28,13 @@ updates:
       interval: weekly
     cooldown:
       default-days: 14
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
   # ai-pipeline:end
 
   # This project's apps (APPS in pipeline.env). Add a new app's folder to the entry for its kind.

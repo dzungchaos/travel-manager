@@ -20,6 +20,9 @@
       "Bash(bash pipeline/test-e2e.sh *)",
       "Bash(bash pipeline/test-performance.sh *)",
       "Bash(PR_LABELS=fast-lane bash pipeline/check-all.sh)",
+      "Bash(PR_LABELS=fast-lane bash pipeline/check-all.sh --quiet)",
+      "Bash(PR_LABELS=middle-lane bash pipeline/check-all.sh)",
+      "Bash(PR_LABELS=middle-lane bash pipeline/check-all.sh --quiet)",
       "Bash(bash pipeline/ai-usage.sh)",
       "Bash(bash pipeline/ai-usage.sh *)",
       "Bash(npx stryker run)",
@@ -56,6 +59,7 @@
       "Bash(gh pr create *)",
       "Bash(glab mr create *)",
       "Edit(**/AGENTS.md)",
+      "Edit(**/ai/rules/**)",
       "Edit(**/CLAUDE.md)"
     ],
     "deny": [

@@ -18,7 +18,7 @@ prefix=${SONAR_PROJECT_PREFIX:-$(lower "$(basename "$REPO_ROOT")")}
 common=("-Dsonar.host.url=${SONAR_HOST_URL:-https://sonarcloud.io}" "-Dsonar.qualitygate.wait=true")
 if [ -n "${SONAR_ORGANIZATION:-}" ]; then common+=("-Dsonar.organization=$SONAR_ORGANIZATION"); fi
 
-apps=$(app_list)
+apps=$(selected_apps)
 while read -r name path; do
   [ -n "$name" ] || continue
   key="$prefix-$name"

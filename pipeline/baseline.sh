@@ -13,6 +13,11 @@ done
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 today=$(date +%Y-%m-%d)
+# Accepted vulnerabilities expire after 90 days, so CI fails again until each is fixed or re-approved.
+expiry=""
+if has node; then
+  expiry="exp:$(node -e 'console.log(new Date(Date.now()+90*864e5).toISOString().slice(0,10))')"
+fi
 
 # --- Secrets -----------------------------------------------------------------
 info "Scanning git history for existing secrets"
@@ -36,14 +41,10 @@ trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --skip-dirs '
 jq -r '[.Results[]?.Vulnerabilities[]?.VulnerabilityID] | unique | .[]' "$tmp/vulns.json" >"$tmp/ids.txt"
 vulns=$(grep -c . "$tmp/ids.txt" || true)
 if [ "$vulns" -gt 0 ]; then
-  expiry=""
-  if has node; then
-    expiry=" exp:$(node -e 'console.log(new Date(Date.now()+90*864e5).toISOString().slice(0,10))')"
-  fi
   {
     echo "# Added by pipeline/baseline.sh on $today: $vulns known vulnerability(ies) at adoption."
     echo "# Each entry expires after 90 days, so CI fails again until it is fixed or re-approved."
-    sed "s/\$/$expiry/" "$tmp/ids.txt"
+    sed "s/\$/${expiry:+ $expiry}/" "$tmp/ids.txt"
   } >>.trivyignore
   warn "$vulns existing vulnerability(ies) recorded in .trivyignore (expire in 90 days)."
 else
@@ -60,9 +61,11 @@ if [ "$gvulns" -gt 0 ]; then
   [ -f .grype.yaml ] || echo "ignore:" >.grype.yaml
   {
     echo "  # Added by pipeline/baseline.sh on $today: known at adoption. Fix them, then delete these lines."
-    sed 's/^/  - vulnerability: /' "$tmp/grype-ids.txt"
+    echo "  # Each entry expires after its exp: date (pipeline/scan-grype.sh), so CI fails again until"
+    echo "  # it is fixed or re-approved."
+    sed -e 's/^/  - vulnerability: /' -e "s/\$/${expiry:+ # $expiry}/" "$tmp/grype-ids.txt"
   } >>.grype.yaml
-  warn "$gvulns existing vulnerability(ies) recorded in .grype.yaml."
+  warn "$gvulns existing vulnerability(ies) recorded in .grype.yaml (expire in 90 days)."
 else
   info "Grype found no HIGH/CRITICAL vulnerabilities with fixes."
 fi

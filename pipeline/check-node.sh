@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Installs, lints, type-checks, tests and builds every Node app (or one: check-node.sh <app-name>).
+# On a pull/merge request: the apps the change touches (selected_apps in lib.sh).
 # Supports npm, pnpm and yarn, chosen by the lockfile.
 . "$(dirname "$0")/lib.sh"
 
 only=${1:-}
-apps=$(app_list)
+if [ -n "$only" ]; then apps=$(app_list); else apps=$(selected_apps); fi
 count=0
 
 has_script() { node -e "const s=require('./package.json').scripts||{};process.exit(s[process.argv[1]]?0:1)" "$1"; }
@@ -52,4 +53,4 @@ while read -r name path; do
   )
 done <<<"$apps"
 
-[ "$count" -gt 0 ] || info "No Node apps found."
+[ "$count" -gt 0 ] || info "No Node apps to check."

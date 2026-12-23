@@ -4,6 +4,7 @@
 #   Java (Maven):  Spotless, JaCoCo, SpotBugs + Find Security Bugs, PMD, PIT (+ JUnit 5 plugin), ArchUnit test
 #   Java (Gradle): the same tools, by plugin id
 #   Node:          ESLint or oxlint, Stryker (+ config file), dependency-cruiser (+ config file)
+#   Other apps:    a pipeline-check.sh (their own build, lint and tests), or nothing checks them
 . "$(dirname "$0")/lib.sh"
 
 apps=$(app_list)
@@ -45,6 +46,10 @@ while read -r name path; do
       quality_gap "$name: package.json has no dependency-cruiser (architecture rules)."
     ls "$path"/.dependency-cruiser.* >/dev/null 2>&1 ||
       quality_gap "$name: no dependency-cruiser config (copy templates/node/.dependency-cruiser.cjs)."
+  elif [ -z "$tool" ] && [ -f "$path/pipeline-check.sh" ]; then
+    count=$((count + 1))
+  elif [ -z "$tool" ]; then
+    quality_gap "$name: nothing checks this app. It has no pom.xml, build.gradle or package.json: give it a pipeline-check.sh that builds and tests it (copy templates/custom/pipeline-check.example.sh)."
   fi
 done <<<"$apps"
 
