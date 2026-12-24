@@ -39,29 +39,41 @@ if [ -z "$platform" ]; then
 fi
 echo "Adopting the pipeline into $dst (platform: $platform)"
 
-# Detect apps: every folder (up to 3 levels deep) with a build file. A Java project inside
-# another Java project is a module of it, not a separate app. Test suites (e2e/) and the
-# starter's own folders are not apps.
+# Detect apps: every folder (up to 3 levels deep) with a build file: Java and Node, which the
+# pipeline checks itself, and the usual files of other languages, whose apps are checked by their
+# own pipeline-check.sh. A Java project inside another Java project is a module of it, not a
+# separate app, and the same goes for the other languages. Test suites (e2e/) and the starter's
+# own folders are not apps.
 is_java_dir() { [ -f "$dst/$1/pom.xml" ] || [ -f "$dst/$1/build.gradle" ] || [ -f "$dst/$1/build.gradle.kts" ]; }
 under() { # is $1 inside folder $2 ?
   [ "$1" != "$2" ] && { [ "$2" = "." ] || case "$1/" in "$2"/*) true ;; *) false ;; esac; }
 }
 apps=""
 java_dirs=""
+other_dirs=""
+unchecked=""
 while IFS= read -r dir; do
   if is_java_dir "$dir"; then
     module=0
     for j in $java_dirs; do under "$dir" "$j" && module=1; done
     [ "$module" -eq 1 ] && continue
     java_dirs="$java_dirs $dir"
+  elif [ ! -f "$dst/$dir/package.json" ]; then
+    module=0
+    for j in $other_dirs; do under "$dir" "$j" && module=1; done
+    [ "$module" -eq 1 ] && continue
+    other_dirs="$other_dirs $dir"
+    [ -f "$dst/$dir/pipeline-check.sh" ] || unchecked="$unchecked $dir"
   fi
   if [ "$dir" = "." ]; then base=$(basename "$dst"); else base=$(basename "$dir"); fi
   name=$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]' | sed -e 's/[^a-z0-9-]/-/g' -e 's/^-*//' | cut -c1-40)
   apps="$apps $name=$dir"
 done < <(find "$dst" -maxdepth 3 \( -name node_modules -o -name target -o -name build -o -name dist -o -name .git \
   -o -path "$dst/e2e" -o -path "$dst/perf" -o -path "$dst/templates" \) -prune -o \
-  \( -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name package.json \) -print |
-  sed -e "s|^$dst/||" -e 's|/[^/]*$||' -e 's|^[^/]*\.[a-z]*$|.|' | sort -u)
+  \( -name pom.xml -o -name build.gradle -o -name build.gradle.kts -o -name package.json \
+  -o -name pipeline-check.sh -o -name pyproject.toml -o -name requirements.txt -o -name go.mod \
+  -o -name Cargo.toml -o -name Gemfile -o -name composer.json -o -name '*.csproj' \) -print |
+  sed -e "s|^$dst/||" -e 's|^[^/]*$|.|' -e 's|/[^/]*$||' | sort -u)
 apps=${apps# }
 
 # Starter files filled in for this project: copy_file copies these instead.
@@ -75,6 +87,13 @@ has_kind() { # <ecosystem> <app folder>
     maven) [ -f "$dst/$2/pom.xml" ] ;;
     gradle) [ -f "$dst/$2/build.gradle" ] || [ -f "$dst/$2/build.gradle.kts" ] ;;
     docker) [ -f "$dst/$2/Dockerfile" ] ;;
+    uv) [ -f "$dst/$2/uv.lock" ] ;;
+    pip) [ ! -f "$dst/$2/uv.lock" ] && { [ -f "$dst/$2/pyproject.toml" ] || [ -f "$dst/$2/requirements.txt" ]; } ;;
+    gomod) [ -f "$dst/$2/go.mod" ] ;;
+    cargo) [ -f "$dst/$2/Cargo.toml" ] ;;
+    bundler) [ -f "$dst/$2/Gemfile" ] ;;
+    composer) [ -f "$dst/$2/composer.json" ] ;;
+    nuget) ls "$dst/$2"/*.csproj >/dev/null 2>&1 ;;
   esac
 }
 if [ -n "$apps" ]; then
@@ -84,9 +103,10 @@ if [ -n "$apps" ]; then
   cat >>"$dependabot" <<'EOF'
 
   # This project's apps, found by pipeline/adopt.sh. When you add an app, add its folder to
-  # the entry for its kind, or add an entry like these.
+  # the entry for its kind, or add an entry like these. Each entry's minor and patch updates
+  # come in one pull request; a major update gets its own.
 EOF
-  for kind in npm maven gradle docker; do
+  for kind in npm maven gradle docker uv pip gomod cargo bundler composer nuget; do
     dirs=""
     for app in $apps; do
       dir=${app#*=}
@@ -103,6 +123,13 @@ $dirs    schedule:
       interval: weekly
     cooldown:
       default-days: 14
+    groups:
+      minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
 EOF
   done
 fi
@@ -144,7 +171,7 @@ copy_tree() { # relative directory
 
 for f in AGENTS.md CLAUDE.md mise.toml .semgrepignore .gitattributes .aider.conf.yml \
   .gemini/settings.json .claude/settings.json .githooks/pre-commit docs/briefs/TEMPLATE.md docs/discovery/TEMPLATE.md .zap/README.md \
-  docs/superpowers/specs/TEMPLATE.md docs/adr/TEMPLATE.md docs/adr/README.md api/README.md .spectral.yaml .squawk.toml \
+  docs/superpowers/specs/TEMPLATE.md docs/superpowers/specs/TEMPLATE-middle.md docs/adr/TEMPLATE.md docs/adr/README.md docs/debt/TEMPLATE.md docs/debt/README.md api/README.md .spectral.yaml .squawk.toml \
   pipeline.env; do
   copy_file "$f"
 done
@@ -199,6 +226,13 @@ echo "Detected apps (edit APPS in pipeline.env if this is wrong):"
 for a in $apps; do echo "  $a"; done
 [ -n "$apps" ] || echo "  (none found: set APPS in pipeline.env)"
 [ "$had_settings" -eq 0 ] || echo "pipeline.env already existed, so it wasn't changed: check that APPS lists these apps."
+if [ -n "$unchecked" ]; then
+  echo "The pipeline builds and tests Java and Node apps itself. These apps have no built-in check:"
+  for d in $unchecked; do echo "  $d"; done
+  echo "Give each one a pipeline-check.sh that builds, lints and tests it (copy"
+  echo "templates/custom/pipeline-check.example.sh), and pin its language in mise.toml. Until then"
+  echo "pipeline/check-quality-config.sh warns that nothing checks them."
+fi
 if [ -n "$apps" ] && [ "$platform" != gitlab ]; then
   echo "Dependabot updates them: .github/dependabot.yml lists their folders below the pipeline's block."
 fi

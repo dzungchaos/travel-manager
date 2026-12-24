@@ -58,7 +58,7 @@ fi
 has node || missing_tool node
 # Flyway runs each PostgreSQL migration in a transaction, except migrations with CONCURRENTLY
 # statements (e.g. CREATE INDEX CONCURRENTLY), which it runs without one (with its "mixed" and
-# "postgresql.transactional-lock=false" settings: see AGENTS.md, Data).
+# "postgresql.transactional-lock=false" settings: see ai/rules/database.md).
 in_tx=()
 no_tx=()
 for f in "${to_lint[@]}"; do

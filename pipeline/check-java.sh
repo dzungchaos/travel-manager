@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Builds and tests every Java app (or one: check-java.sh <app-name>).
+# Builds and tests every Java app (or one: check-java.sh <app-name>). On a pull/merge request:
+# the apps the change touches (selected_apps in lib.sh).
 # Runs the project's own build, so tests, coverage rules and format checks configured
 # in pom.xml / build.gradle all apply.
 . "$(dirname "$0")/lib.sh"
 
 only=${1:-}
-apps=$(app_list)
+if [ -n "$only" ]; then apps=$(app_list); else apps=$(selected_apps); fi
 count=0
 
 while read -r name path; do
@@ -31,4 +32,4 @@ while read -r name path; do
   )
 done <<<"$apps"
 
-[ "$count" -gt 0 ] || info "No Java apps found."
+[ "$count" -gt 0 ] || info "No Java apps to check."

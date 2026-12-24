@@ -34,9 +34,11 @@ jobs:
     outputs:
       has_java: ${{ steps.apps.outputs.has_java }}
       has_node: ${{ steps.apps.outputs.has_node }}
+      has_custom: ${{ steps.apps.outputs.has_custom }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # to see which apps a pull request changes: only those are built and tested
           persist-credentials: false
       - id: apps
         run: bash pipeline/discover-apps.sh --github-output
@@ -80,7 +82,7 @@ jobs:
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
-          install_args: java grype
+          install_args: java trivy grype
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -95,6 +97,8 @@ jobs:
           restore-keys: grype-db-
       - name: Build, tests, coverage, Spotless, SpotBugs + Find Security Bugs, PMD, ArchUnit
         run: bash pipeline/check-java.sh
+      - name: CVEs in the Maven apps' dependencies (Trivy, from the repository this build filled)
+        run: bash pipeline/scan-vulns.sh --maven
       - name: CVEs in the built jars (Grype sees transitive dependencies only there)
         run: bash pipeline/scan-grype.sh --built
       - name: SonarQube quality gate
@@ -126,6 +130,20 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+  custom:
+    name: Apps in other languages (their own pipeline-check.sh)
+    needs: discover
+    if: needs.discover.outputs.has_custom == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # No install_args: every tool in mise.toml, where a human pins the app's language.
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - run: bash pipeline/check-custom.sh
+
   mutation:
     name: Mutation testing
     needs: discover
@@ -134,6 +152,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0 # to see which apps and classes a pull request changes
           persist-credentials: false
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
@@ -170,7 +189,7 @@ jobs:
       - run: bash pipeline/check-deps.sh
 
   protected:
-    name: Protected paths and fast lane
+    name: Protected paths and lane
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -179,8 +198,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: bash pipeline/check-protected-paths.sh
-      - name: Fast-lane changes stay small (only with the fast-lane label)
-        run: bash pipeline/check-fast-lane.sh
+      - name: The change fits its lane (only with the fast-lane or middle-lane label)
+        run: bash pipeline/check-lane.sh
 
   secrets:
     name: Secret scan
@@ -218,10 +237,14 @@ jobs:
       - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
         with:
           install_args: trivy grype
+      # The paths must be exactly the ones the java job saves: they are part of the cache's version,
+      # so with any other list this step never finds the cache.
       - name: Restore the Maven repository (Trivy resolves pom.xml from it, offline)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.m2/repository
+          path: |
+            ~/.m2/repository
+            ~/.gradle/caches
           key: jvm-${{ hashFiles('**/pom.xml', '**/*.gradle*') }}
           restore-keys: jvm-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -235,7 +258,7 @@ jobs:
   all-checks:
     name: All checks passed
     if: always()
-    needs: [discover, design, quality-config, java, node, mutation, deps, protected, secrets, sast, vulns]
+    needs: [discover, design, quality-config, java, node, custom, mutation, deps, protected, secrets, sast, vulns]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled

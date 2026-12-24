@@ -21,13 +21,15 @@ glab api -X DELETE "projects/:id/protected_branches/main" >/dev/null 2>&1 || tru
 glab api -X POST "projects/:id/protected_branches" \
   -f name=main -f push_access_level=0 -f merge_access_level=30 -f allow_force_push=false >/dev/null && echo "   done"
 
-echo "3) Labels: $APPROVAL_LABEL, $API_BREAKING_LABEL, $FAST_LANE_LABEL"
+echo "3) Labels: $APPROVAL_LABEL, $API_BREAKING_LABEL, $FAST_LANE_LABEL, $MIDDLE_LANE_LABEL"
 glab label create --name "$APPROVAL_LABEL" --color "#B60205" \
   --description "A human reviewed changes to protected pipeline files" >/dev/null 2>&1 && echo "   done" || echo "   already exists"
 glab label create --name "$API_BREAKING_LABEL" --color "#D93F0B" \
   --description "A human accepted a breaking API change (with a versioning plan)" >/dev/null 2>&1 && echo "   $API_BREAKING_LABEL done" || echo "   $API_BREAKING_LABEL already exists"
 glab label create --name "$FAST_LANE_LABEL" --color "#0E8A16" \
   --description "Small change that skipped the design steps; CI checks it stays small" >/dev/null 2>&1 && echo "   $FAST_LANE_LABEL done" || echo "   $FAST_LANE_LABEL already exists"
+glab label create --name "$MIDDLE_LANE_LABEL" --color "#1D76DB" \
+  --description "Contained change with a short design doc and one design review; CI checks it stays contained" >/dev/null 2>&1 && echo "   $MIDDLE_LANE_LABEL done" || echo "   $MIDDLE_LANE_LABEL already exists"
 
 echo
 echo "4) Kubernetes credentials (masked, protected CI/CD variables)."

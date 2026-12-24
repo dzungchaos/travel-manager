@@ -32,3 +32,6 @@ mise.local.toml
 /zap/
 e2e/test-results/
 e2e/playwright-report/
+
+# Added by pipeline/update.sh (v3.3.1)
+.pipeline-logs/
