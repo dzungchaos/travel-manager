@@ -221,10 +221,10 @@ fi
 
 printf '%s%s' "$problems" "$gaps"
 if [ -n "$problems" ]; then
-  fail "This change doesn't fit the $lane lane. Remove the '$label' label and use $next, or make the change smaller."
+  fail "This change doesn't fit the $lane lane. Remove the '$label' label and use $next, or make the change smaller.$(label_note)"
 fi
 if [ -n "$gaps" ]; then
-  message="A change to app code or an API contract needs its approved design doc, and a changed test must name each acceptance criterion (AC-n in the test's name or a comment; a criterion that can only be checked by hand is marked '(manual)' in the doc). A small change can use the fast lane ('$FAST_LANE_LABEL' label)."
+  message="A change to app code or an API contract needs its approved design doc, and a changed test must name each acceptance criterion (AC-n in the test's name or a comment; a criterion that can only be checked by hand is marked '(manual)' in the doc). A small change can use the fast lane ('$FAST_LANE_LABEL' label).$(label_note)"
   if [ "${DESIGN_DOC_MISSING:-fail}" = warn ]; then warn "$message"; else fail "$message"; fi
 fi
 if [ "$lane" != full ]; then info "Fits the $lane lane."; fi

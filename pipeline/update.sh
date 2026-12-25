@@ -333,6 +333,10 @@ write_report() {
   {
     echo "Updates the AI pipeline from $old to $new (pipeline/update.sh). It changes protected"
     echo "files: review it, then add the approval label (\`infra-approved\` unless pipeline.env changes it)."
+    if [ -e "$project/.gitlab-ci.yml" ]; then
+      echo "On GitLab, start a new pipeline for the merge request after adding the label (its Pipelines"
+      echo "tab, \"Run pipeline\"): a pipeline keeps the labels it started with."
+    fi
     echo
     list conflict "To merge by hand" "This project had changed these files, so they were kept. The new version is next to each one as \`<file>.pipeline-new\`: merge it in, then delete the \`.pipeline-new\` file (CI fails while one is committed)."
     list warning "To check" ""

@@ -54,6 +54,11 @@ round (a diff), review the changes, not the whole doc again:
   by a criterion or listed under "Out of scope" or "Open questions", with the brief's own values.
   A criterion with no source in the brief or in the human's answers is listed under "Assumptions".
   A rule that is missing, or changed without a stated reason, is a Major finding.
+- Edge cases: for each criterion, work out what can go wrong: invalid or missing input, empty and
+  boundary values, a repeated or concurrent request, a caller who isn't allowed. Each case is a
+  criterion of its own, so that it gets a test, or is listed under "Out of scope" with a reason.
+  A case the change must handle that is neither is a Major finding: name the case and the
+  criterion it belongs to. Skip cases that the brief or the existing code already rules out.
 - No silent conflict with an earlier design: search `docs/superpowers/specs/` for approved docs on
   the same behaviour. If this design changes what one of them says, it names that doc after
   `Supersedes:`. A conflict it doesn't name is a Major finding.

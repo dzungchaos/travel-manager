@@ -6,7 +6,10 @@ Part of the rules in `AGENTS.md`. Read it when the human has picked the middle l
    `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` from
    `docs/superpowers/specs/TEMPLATE-middle.md`. Number the acceptance criteria `AC-1`, `AC-2`, ….
    Mark one `(manual)` only when no automated test can check it, and say in "Test strategy" how the
-   human checks it. If the change replaces behaviour that an earlier approved design doc defines,
+   human checks it. Each edge case the change must handle (invalid or missing input, empty and
+   boundary values, a repeated or concurrent request) is a criterion of its own; one you leave
+   out goes under "Out of scope" with the reason. If the change replaces behaviour that an
+   earlier approved design doc defines,
    name that doc after `Supersedes:` and mark it as `ai/rules/full-workflow.md`, step 1, says.
    Set `Status: In review`.
 2. **Design review, once.** Run `ai/agents/design-reviewer.md` in a fresh session (with another

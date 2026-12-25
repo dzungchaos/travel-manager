@@ -35,7 +35,12 @@ fi
 
 if [ "${1:-}" != --built ]; then
   info "Grype: scanning dependencies for HIGH/CRITICAL vulnerabilities"
-  grype dir:. --fail-on high --only-fixed --exclude './**/node_modules/**' ${grype_config:+-c "$grype_config"}
+  # Left out: node_modules (the lockfile is scanned), and the folders in which .gitlab-ci.yml keeps
+  # the pipeline's own tools and the CI caches inside the project. Those are not the project's
+  # dependencies; the Maven ones are scanned in the built jars (--built).
+  grype dir:. --fail-on high --only-fixed --exclude './**/node_modules/**' \
+    --exclude './.mise/**' --exclude './.m2/**' --exclude './.npm/**' --exclude './.grype-db/**' \
+    ${grype_config:+-c "$grype_config"}
   exit 0
 fi
 

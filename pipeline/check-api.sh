@@ -46,7 +46,7 @@ if [ -n "$breaking" ]; then
       if [ "$CI_PLATFORM" = local ]; then
         warn "Breaking API changes in$breaking. In CI this needs the '$API_BREAKING_LABEL' label."
       else
-        fail "Breaking API changes in$breaking. Make the change compatible, or a human adds the '$API_BREAKING_LABEL' label (with a versioning plan)."
+        fail "Breaking API changes in$breaking. Make the change compatible, or a human adds the '$API_BREAKING_LABEL' label (with a versioning plan).$(label_note)"
       fi
       ;;
   esac
