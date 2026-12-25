@@ -125,6 +125,17 @@ pr_labels() {
   return 0
 }
 
+# What happens after a label is added or removed, for a failure that a label can settle. GitHub runs
+# the checks again by itself (ci.yml: labeled, unlabeled). GitLab doesn't, and a retried job keeps
+# the labels its pipeline started with.
+label_note() {
+  case "$CI_PLATFORM" in
+    github) echo " The checks run again by themselves when a label changes." ;;
+    gitlab) echo " After changing a label, start a new pipeline for the merge request (its Pipelines tab, 'Run pipeline'): GitLab gives a pipeline the labels it started with, so retrying this job changes nothing." ;;
+  esac
+  return 0
+}
+
 image_prefix() {
   if [ -n "${IMAGE_PREFIX:-}" ]; then
     echo "$IMAGE_PREFIX"

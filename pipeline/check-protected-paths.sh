@@ -41,6 +41,6 @@ case ",$(pr_labels)," in
     info "Approved: the '$APPROVAL_LABEL' label is present."
     ;;
   *)
-    fail "A human must review these files and add the '$APPROVAL_LABEL' label to the pull/merge request, then re-run the pipeline."
+    fail "A human must review these files and add the '$APPROVAL_LABEL' label to the pull/merge request.$(label_note)"
     ;;
 esac

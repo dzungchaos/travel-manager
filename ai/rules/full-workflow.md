@@ -14,7 +14,10 @@ installed, use the skill named in brackets; otherwise do the step yourself.
    `docs/superpowers/specs/TEMPLATE.md` (every section: acceptance criteria, architecture, API, data
    design, cache design, non-functional targets, failure modes, security, rollout, test strategy…).
    Number the acceptance criteria `AC-1`, `AC-2`, …. Mark one `(manual)` only when no automated
-   test can check it, and say in "Test strategy" how the human checks it.
+   test can check it, and say in "Test strategy" how the human checks it. Each edge case the
+   change must handle (invalid or missing input, empty and boundary values, a repeated or
+   concurrent request) is a criterion of its own; one you leave out goes under "Out of scope"
+   with the reason.
    Write or update the API contract in `api/` and an ADR in `docs/adr/` for every decision that is
    costly to reverse. If the design changes behaviour that an earlier approved design doc defines
    (search `docs/superpowers/specs/`), name that doc after `Supersedes:` and, in it, add

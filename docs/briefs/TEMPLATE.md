@@ -11,7 +11,8 @@ What problem does this solve, and for whom? (2–3 sentences)
 - As a <role>, I want <action> so that <outcome>.
 
 ## Business rules
-Be specific: numbers, limits, formulas, states, who may do what.
+Be specific: numbers, limits, formulas, states, who may do what. Say also what must happen when
+things go wrong: invalid or missing input, an empty list, a value at its limit, the same request twice.
 1.
 
 ## Data

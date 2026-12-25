@@ -25,7 +25,11 @@ full workflow, with docs/superpowers/specs/TEMPLATE.md.
 ## Acceptance criteria
 <!-- Number them AC-1, AC-2, …: a test must name each id, and CI checks that
      (pipeline/check-lane.sh). Only where no automated test can check a criterion, write "(manual)"
-     after its id and say in "Test strategy" how it is checked by hand. -->
+     after its id and say in "Test strategy" how it is checked by hand.
+     Edge cases: for each criterion, think of invalid or missing input, empty and boundary values
+     (zero, one, the maximum, one past it), a repeated or concurrent request, and a user who isn't
+     allowed. One the change must handle is a criterion of its own, so it gets a test. One you
+     leave out goes under "Out of scope" with the reason. -->
 - **AC-1** Given … When … Then …
 
 ## Assumptions
@@ -36,6 +40,7 @@ None
 <!-- Must say "None" before approval. -->
 
 ## Out of scope
+<!-- Also every edge case you decided not to handle, with the reason. -->
 
 ## Changes
 <!-- What changes, where, in the order you will build it: components and the callers they affect
