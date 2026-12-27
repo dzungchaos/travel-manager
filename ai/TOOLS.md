@@ -93,6 +93,8 @@ lane: a short design doc, one design review in a fresh session, no plan and no s
 **Measuring usage:** `bash pipeline/ai-usage.sh` covers Claude Code per session in this repo. For
 the other tools, `DO_NOT_TRACK=1 npx --yes ccusage@20.1.2 daily` reads the local logs of Codex,
 Gemini CLI, Copilot CLI, OpenCode and other agents it detects, grouped by day.
+`bash pipeline/gate-stats.sh` lists, per merged pull/merge request, the lane, the CI runs and the
+checks that failed (through `gh` or `glab`): the checks that fail most are where rounds are lost.
 
 ## Guardrails outside Claude Code
 

@@ -1,6 +1,9 @@
 # Runs on every pull request and every push to main. The logic lives in pipeline/*.sh,
 # so GitHub, GitLab and your laptop all run exactly the same checks.
 # Branch protection requires one check only: "All checks passed".
+# Once a week it also runs on main by itself (the weekly scan): the vulnerability databases get new
+# entries every day, so code that passed last month can fail today. That run also scans the images
+# of main's last commit. A finding then arrives on its own, not in the middle of a feature.
 #
 # Third-party actions are pinned to full commit SHAs (tags can be moved by attackers,
 # as happened to trivy-action in March 2026). Dependabot keeps the pins up to date.
@@ -11,13 +14,18 @@ on:
     types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
+  schedule:
+    - cron: "17 4 * * 1" # Mondays 04:17 UTC: the weekly scan
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new commit cancels the run of the commit before it. The weekly scan has a group of its own:
+# in main's group it would cancel the run of a commit that has just landed, and with it that
+# commit's deploy to staging.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'weekly-scan' || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -35,6 +43,7 @@ jobs:
       has_java: ${{ steps.apps.outputs.has_java }}
       has_node: ${{ steps.apps.outputs.has_node }}
       has_custom: ${{ steps.apps.outputs.has_custom }}
+      has_docker: ${{ steps.apps.outputs.has_docker }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -255,10 +264,36 @@ jobs:
       - run: bash pipeline/scan-vulns.sh
       - run: bash pipeline/scan-grype.sh
 
+  # The weekly scan only (or a manual run on main): new vulnerabilities in the images that the
+  # "Deploy to staging" workflow built and pushed for main's last commit. A push to main scans its
+  # own images there, and a pull request builds none.
+  images:
+    name: Image CVEs (weekly scan)
+    needs: discover
+    if: >-
+      needs.discover.outputs.has_docker == 'true' &&
+      (github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+        with:
+          install_args: trivy
+      - run: bash pipeline/scan-images.sh "$GITHUB_SHA"
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+
   all-checks:
     name: All checks passed
     if: always()
-    needs: [discover, design, quality-config, java, node, custom, mutation, deps, protected, secrets, sast, vulns]
+    needs: [discover, design, quality-config, java, node, custom, mutation, deps, protected, secrets, sast, vulns, images]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check failed or was cancelled
