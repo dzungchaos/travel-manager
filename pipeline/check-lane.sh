@@ -169,15 +169,35 @@ fi
 
 # ---------------------------------------------------------------------------
 # The design doc and its acceptance criteria (middle lane and full workflow).
-names_criterion() { # <AC id>: does a changed test name it?
-  local f
+naming_tests() { # <AC id>: the changed tests that name it, each as "file:line" of its first mention
+  local f n
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    if grep -qE "$1([^0-9]|\$)" "$f"; then return 0; fi
+    n=$(grep -anE -m1 "$1([^0-9]|\$)" "$f" | cut -d: -f1 || true)
+    [ -z "$n" ] || echo "$f:$n"
   done <<<"$test_files"
-  return 1
+}
+# The criteria of a design doc with the tests that name them, for the human who reviews the
+# request: in the log, and on GitHub also in the run's summary.
+coverage_table() { # <design doc> <rows: id, criterion and tests, separated by $sep>
+  local id text tests
+  echo "  Criteria and the tests that name them:"
+  while IFS=$sep read -r id text tests; do
+    [ -n "$id" ] || continue
+    printf '    %s  %s\n          %s\n' "$id" "$text" "$tests"
+  done <<<"$2"
+  [ -n "${GITHUB_STEP_SUMMARY:-}" ] || return 0
+  {
+    printf '### Acceptance criteria and their tests\n\n%s\n\n| Criterion | Tests |\n|---|---|\n' "\`$1\`"
+    while IFS=$sep read -r id text tests; do
+      [ -n "$id" ] || continue
+      printf '| **%s** %s | %s |\n' "$id" "${text//|/\\|}" "${tests//|/\\|}"
+    done <<<"$2"
+    echo
+  } >>"$GITHUB_STEP_SUMMARY"
 }
 
+sep=$'\037' # the unit separator: not whitespace, so an empty field stays a field
 gaps=""
 if [ "$lane" != fast ] && [ -n "$designed" ]; then
   approved=""
@@ -196,21 +216,32 @@ if [ "$lane" != fast ] && [ -n "$designed" ]; then
     approved="$approved$spec"$'\n'
     named=0
     manual=""
+    rows=""
     while IFS= read -r line; do
       id=$(printf '%s\n' "$line" | grep -oE 'AC-[0-9]+' | sed -n 1p || true)
       [ -n "$id" ] || continue
+      # The criterion's own words: the line without its list mark, its id and the (manual) mark.
+      text=${line#*"$id"}
+      text=$(printf '%s\n' "$text" | sed -E 's/^[*_:.) ]*//; s/^\([Mm][Aa][Nn][Uu][Aa][Ll]\)[*_:. ]*//' || true)
       if printf '%s\n' "$line" | grep -qiE "${id}[*_]*[[:space:]]*\(manual\)"; then
         manual="$manual $id"
-      elif names_criterion "$id"; then
-        named=$((named + 1))
+        found="checked by hand: the result goes in the pull/merge request"
       else
-        gaps="$gaps  ✗ $spec: no test in this pull/merge request names $id"$'\n'
+        found=$(naming_tests "$id" | tr '\n' ' ' | sed 's/ $//' || true)
+        if [ -n "$found" ]; then
+          named=$((named + 1))
+        else
+          gaps="$gaps  ✗ $spec: no test in this pull/merge request names $id"$'\n'
+          found="✗ no test"
+        fi
       fi
+      rows="$rows$id$sep$text$sep$found"$'\n'
     done < <(section_body "$spec" "Acceptance criteria")
     if [ "$named" -eq 0 ] && [ -z "$manual" ]; then
       gaps="$gaps  ✗ $spec: no acceptance criteria found (write them as AC-1, AC-2, ...)"$'\n'
     fi
     info "Design doc $spec: $named acceptance criteria named in tests${manual:+; checked by hand, so put the results in the pull/merge request:$manual}."
+    [ -z "$rows" ] || coverage_table "$spec" "$rows"
   done <<<"$specs"
   if [ -z "$approved" ] && [ -z "$gaps" ]; then
     gaps="  ✗ $designed changed, but this pull/merge request has no design doc with 'Status: Approved' in docs/superpowers/specs/"$'\n'
