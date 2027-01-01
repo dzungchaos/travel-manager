@@ -48,11 +48,8 @@ apps=$(selected_apps)
 rc=0
 while read -r name path; do
   [ -n "$name" ] || continue
-  case "$(java_tool "$path")" in
-    maven) out="$path/target" ;;
-    gradle) out="$path/build/libs" ;;
-    *) continue ;;
-  esac
+  out=$(java_out "$path")
+  [ -n "$out" ] || continue
   [ -d "$out" ] || fail "$name: no build output in $out. Run pipeline/check-java.sh first."
   info "Grype: scanning $name's built jars ($out) for HIGH/CRITICAL vulnerabilities"
   grype "dir:$out" --fail-on high --only-fixed ${grype_config:+-c "$grype_config"} || rc=1

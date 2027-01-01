@@ -4,6 +4,8 @@
 #   bash pipeline/ai-usage.sh                          last 30 days
 #   bash pipeline/ai-usage.sh --since 2026-12-01       since a date (e.g. the design doc's date)
 #   bash pipeline/ai-usage.sh --since 2026-12-01 --markdown   table for the PR's "AI usage" section
+#   bash pipeline/ai-usage.sh --folder ../workspace    the sessions started in another folder
+# Claude Code files a session under the folder it was started in, whatever it worked on.
 # Cost is the API list-price estimate; on a subscription plan use it to compare features and lanes.
 # Other AI tools: DO_NOT_TRACK=1 npx --yes ccusage@20.1.2 daily   (all agents ccusage detects)
 . "$(dirname "$0")/lib.sh"
@@ -11,6 +13,7 @@
 CCUSAGE_VERSION="20.1.2"
 since=""
 format="table"
+folder=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --since)
@@ -20,8 +23,14 @@ while [ $# -gt 0 ]; do
       ;;
     --since=*) since=${1#--since=}; shift ;;
     --markdown) format="markdown"; shift ;;
-    -h | --help) sed -n '2,8p' "$0"; exit 0 ;;
-    *) fail "Unknown option '$1'. Usage: ai-usage.sh [--since YYYY-MM-DD] [--markdown]" ;;
+    --folder)
+      [ $# -ge 2 ] || fail "--folder needs the folder Claude Code was started in."
+      folder=$2
+      shift 2
+      ;;
+    --folder=*) folder=${1#--folder=}; shift ;;
+    -h | --help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) fail "Unknown option '$1'. Usage: ai-usage.sh [--since YYYY-MM-DD] [--markdown] [--folder <folder>]" ;;
   esac
 done
 has node || missing_tool node
@@ -34,7 +43,8 @@ since=$(printf '%s' "$since" | sed -E 's/^([0-9]{4})-?([0-9]{2})-?([0-9]{2})$/\1
 
 # Claude Code files its logs under a folder named after the project path; on Windows (Git Bash)
 # that is the Windows path, e.g. C:\Users\me\proj.
-root=$( (cd "$REPO_ROOT" && pwd -W 2>/dev/null) || echo "$REPO_ROOT")
+[ -z "$folder" ] || [ -d "$folder" ] || fail "--folder: '$folder' is not a folder."
+root=$(cd "${folder:-$REPO_ROOT}" && { pwd -W 2>/dev/null || pwd; })
 
 json=$(mktemp)
 trap 'rm -f "$json"' EXIT

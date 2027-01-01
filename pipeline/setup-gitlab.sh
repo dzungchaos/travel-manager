@@ -44,7 +44,18 @@ else
 fi
 
 echo
-echo "5) Kubernetes credentials (masked, protected CI/CD variables)."
+echo "5) Staging: the pipelines that wait for it deploy in the order of their commits"
+# The job "staging" in .gitlab-ci.yml holds the resource group "staging". GitLab creates the group
+# with the first pipeline that has the job, and only then lets its order be set.
+if glab api -X PUT "projects/:id/resource_groups/staging" -f process_mode=oldest_first >/dev/null 2>&1; then
+  echo "   done"
+else
+  echo "   not yet: GitLab has no resource group \"staging\" before the first pipeline on main that builds images."
+  echo "   Run this script again after that pipeline (until then, waiting pipelines deploy in no fixed order)."
+fi
+
+echo
+echo "6) Kubernetes credentials (masked, protected CI/CD variables)."
 echo "   Use a kubeconfig that can only deploy to one namespace."
 for target in STAGING PRODUCTION; do
   read -r -p "   Path to the $target kubeconfig file (Enter to skip): " kc
@@ -55,7 +66,7 @@ for target in STAGING PRODUCTION; do
 done
 
 echo
-echo "6) Smoke-test URLs, checked after each deploy"
+echo "7) Smoke-test URLs, checked after each deploy"
 for target in STAGING PRODUCTION; do
   read -r -p "   Space-separated $target health URLs (Enter to skip): " urls
   if [ -n "$urls" ]; then glab variable set "${target}_SMOKE_URLS" "$urls" >/dev/null && echo "   saved"; fi
@@ -65,7 +76,7 @@ read -r -p "   Staging base URL for end-to-end tests and the ZAP scan, e.g. http
 if [ -n "$surl" ]; then glab variable set STAGING_URL "$surl" >/dev/null && echo "   STAGING_URL saved"; fi
 
 echo
-echo "7) Optional: SonarQube quality gate"
+echo "8) Optional: SonarQube quality gate"
 echo "   Create one project per app with key <repo-name>-<app> (SonarQube Cloud: free for up to 50k lines of private code)."
 read -r -p "   SonarQube token (Enter to skip): " stoken
 if [ -n "$stoken" ]; then
@@ -77,7 +88,7 @@ if [ -n "$stoken" ]; then
 fi
 
 echo
-echo "8) Optional: AI agent in GitLab CI (Claude Code, beta)"
+echo "9) Optional: AI agent in GitLab CI (Claude Code, beta)"
 echo "   Add a masked variable ANTHROPIC_API_KEY and a variable ENABLE_CLAUDE_AGENT=true,"
 echo "   then run a pipeline from Build > Pipelines > Run pipeline with AI_FLOW_INPUT set to your task."
 echo

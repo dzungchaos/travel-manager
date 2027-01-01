@@ -3,8 +3,8 @@
 #   FAST_LANE_LABEL    the change skipped the design steps, so it must stay small and low-risk:
 #     - at most FAST_LANE_MAX_FILES changed files and FAST_LANE_MAX_LINES changed lines, not
 #       counting tests and Markdown docs
-#     - no API contracts, DB migrations, design docs, plans, dependency manifests, or anything the
-#       middle lane refuses
+#     - no API contracts, DB migrations, design docs, plans, dependency manifests, build wrappers,
+#       or anything the middle lane refuses
 #   MIDDLE_LANE_LABEL  the change had a short design doc and one design review, so it must stay
 #     contained:
 #     - at most MIDDLE_LANE_MAX_FILES files and MIDDLE_LANE_MAX_LINES lines, counted the same way
@@ -17,8 +17,9 @@
 #       (full workflow: a full design doc, not a "Lane: Middle" one)
 #     - a test that the request adds or changes names every acceptance criterion of that doc
 #       ("AC-3" in its name or a comment), except the criteria the doc marks "(manual)"
-#   Tests, docs, dependency manifests, Dockerfiles, protected paths and files outside the apps
-#   need no design doc. DESIGN_DOC_MISSING=warn turns these two checks into warnings.
+#   Tests, docs, dependency manifests, build wrappers, Dockerfiles, protected paths and files
+#   outside the apps need no design doc. A project names test files with other names in
+#   EXTRA_TEST_PATHS (pipeline.env). DESIGN_DOC_MISSING=warn turns these two checks into warnings.
 # Locally: PR_LABELS=fast-lane bash pipeline/check-lane.sh
 . "$(dirname "$0")/lib.sh"
 
@@ -49,6 +50,7 @@ case "$lane" in
 esac
 
 is_test() {
+  if path_matches "$1" "$EXTRA_TEST_PATHS"; then return 0; fi
   case "$1" in
     src/test/* | */src/test/* | test/* | */test/* | tests/* | */tests/* | __tests__/* | */__tests__/* | e2e/*) return 0 ;;
     *.test.* | *.spec.* | *Test.java | *Tests.java | *IT.java) return 0 ;;
@@ -58,6 +60,10 @@ is_test() {
 }
 is_doc() { case "$1" in *.md) return 0 ;; esac; return 1; }
 is_manifest() {
+  # The build wrappers that check-java.sh asks for ('mvn wrapper:wrapper', 'gradle wrapper').
+  case "/$1" in
+    */mvnw | */mvnw.cmd | */.mvn/wrapper/* | */gradlew | */gradlew.bat | */gradle/wrapper/*) return 0 ;;
+  esac
   case "$(basename "$1")" in
     package.json | package-lock.json | npm-shrinkwrap.json | pnpm-lock.yaml | yarn.lock | \
       pom.xml | build.gradle | build.gradle.kts | settings.gradle | settings.gradle.kts | gradle.properties | \

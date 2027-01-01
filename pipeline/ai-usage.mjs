@@ -72,6 +72,8 @@ function print(title, head, rows) {
 
 if (sessions.length === 0) {
   console.log(`No Claude Code sessions for ${root} since ${since}.`);
+  console.log('Claude Code files a session under the folder it was started in. For work on this repository');
+  console.log('from another folder, name that folder: bash pipeline/ai-usage.sh --folder <folder>');
   process.exit(0);
 }
 print(`AI usage since ${since}: ${sessions.length} session(s), ${usd(total)} estimated`, ['Started (UTC)', 'Folder', 'Models', 'Tokens', 'Cost'], sessionRows);

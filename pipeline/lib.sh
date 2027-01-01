@@ -87,6 +87,14 @@ java_tool() {
   fi
   return 0
 }
+# Where a Java app's build puts its jars; empty for any other app.
+java_out() {
+  case "$(java_tool "$1")" in
+    maven) echo "$1/target" ;;
+    gradle) echo "$1/build/libs" ;;
+  esac
+  return 0
+}
 
 # Target branch of the current pull/merge request; empty when not in one.
 # Locally, set BASE_BRANCH=main to compare against a branch.
@@ -173,6 +181,8 @@ path_matches() {
 # CHANGED_APPS_ONLY is false. Every app is built when the change touches a file outside the app
 # folders that can affect a build (the pipeline, CI files, tool versions, API contracts, anything
 # in CHANGED_APPS_SHARED_PATHS), and on every other run, such as a push to the main branch.
+# An app at the repo root holds every file, so it is built on every change. That says nothing about
+# the other apps: a file outside their folders counts as shared, also when it is the root app's own.
 selected_apps() {
   local apps base file name path hit all="" touched=" " skipped=""
   apps=$(app_list)
@@ -189,15 +199,11 @@ selected_apps() {
     while read -r name path; do
       [ -n "$name" ] || continue
       case "$path" in
-        .) hit=$name ;;
-        *) case "$file" in "$path"/*) hit=$name ;; esac ;;
+        .) touched="$touched$name " ;;
+        *) case "$file" in "$path"/*) touched="$touched$name " hit=1 ;; esac ;;
       esac
-      [ -z "$hit" ] || break
     done <<<"$apps"
-    if [ -n "$hit" ]; then
-      touched="$touched$hit "
-      continue
-    fi
+    [ -z "$hit" ] || continue
     # Files that no app's build or tests read.
     case "$file" in docs/* | ai/* | e2e/* | perf/* | k8s/* | *.md) ;; *) all=$file; break ;; esac
   done < <(git diff --name-only --no-renames "$base" HEAD)

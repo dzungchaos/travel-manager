@@ -2,6 +2,8 @@
 #
 # Runs only when a human starts it (Actions > "Deploy to production" > "Run workflow").
 # That manual start IS the production approval gate, and it works on every GitHub plan.
+# The job runs on your own runner when the repository variable DEPLOY_RUNNER holds one of its
+# labels (README, "A runner of your own for the deploys").
 name: Deploy to production
 
 on:
@@ -23,7 +25,7 @@ jobs:
   promote:
     name: Deploy to production
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: read
