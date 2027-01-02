@@ -63,7 +63,7 @@ jobs:
             echo "::error::No successful 'Deploy to staging' run for $SHA. Fix staging first."
             exit 1
           fi
-      - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           install_args: kubectl trivy
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
