@@ -1,0 +1,79 @@
+# The deploy to staging and the three tests that run there: a child pipeline of .gitlab-ci.yml.
+# Its job "staging" starts this file and holds the resource group "staging" until every job here
+# has finished, so one commit at a time is deployed and tested. Without that, the deploy of the
+# next commit could land between this deploy and its tests, which would then test the wrong commit
+# and still offer this one for production. On GitHub the concurrency group of deploy-staging.yml
+# does the same.
+#
+# A child pipeline runs for the same commit and branch as its parent, with the project's CI/CD
+# variables. It gets none of the parent's YAML: what the jobs need from it is repeated here
+# (tests/run.sh checks that both copies stay the same).
+
+stages: [deploy, verify]
+
+# On your own runner when the CI/CD variable DEPLOY_RUNNER holds one of its tags (README, "A runner
+# of your own for the deploys"). Without the variable nothing is included.
+include:
+  - local: pipeline/gitlab-staging-runner.yml
+    rules:
+      - if: $DEPLOY_RUNNER
+
+variables:
+  GIT_DEPTH: "0"
+  MISE_DATA_DIR: $CI_PROJECT_DIR/.mise
+  MISE_CACHE_DIR: $CI_PROJECT_DIR/.mise/cache
+  MISE_TRUSTED_CONFIG_PATHS: $CI_PROJECT_DIR
+  NPM_CONFIG_CACHE: $CI_PROJECT_DIR/.npm
+
+.mise:
+  image: ghcr.io/jdx/mise:2026.10.4-debian
+  cache:
+    - key:
+        prefix: mise
+        files: [mise.toml]
+      paths: [.mise/installs/, .mise/cache/]
+    - key: deps-$CI_JOB_NAME
+      paths: [.m2/repository/, .npm/]
+
+deploy:staging:
+  extends: .mise
+  stage: deploy
+  environment:
+    name: staging
+  variables:
+    KUBE_CONFIG: $KUBE_CONFIG_STAGING
+    SMOKE_URLS: $STAGING_SMOKE_URLS
+  script:
+    - mise install kubectl
+    - mise exec -- bash pipeline/deploy.sh staging "$CI_COMMIT_SHA"
+
+e2e:staging:
+  extends: .mise
+  stage: verify
+  needs: [deploy:staging]
+  script:
+    - mise install node
+    - mise exec -- bash pipeline/test-e2e.sh "$STAGING_URL"
+  artifacts:
+    when: always
+    paths: [e2e/playwright-report/]
+    expire_in: 14 days
+
+perf:staging:
+  extends: .mise
+  stage: verify
+  needs: [deploy:staging]
+  script:
+    - mise install k6
+    - mise exec -- bash pipeline/test-performance.sh "$STAGING_URL"
+
+dast:staging:
+  stage: verify
+  needs: [deploy:staging]
+  image: ghcr.io/zaproxy/zaproxy:stable
+  script:
+    - bash pipeline/scan-dast.sh "$STAGING_URL"
+  artifacts:
+    when: always
+    paths: [zap/]
+    expire_in: 14 days

@@ -1,0 +1,6 @@
+# Included by .gitlab-ci.yml only when the CI/CD variable DEPLOY_RUNNER is set (README, "A runner
+# of your own for the deploys"). GitLab merges these keys into the job of the same name, so the
+# deploy to production runs on the runner that has this tag. The staging jobs get the tag from
+# pipeline/gitlab-staging-runner.yml. Every other job stays where it was.
+deploy:production:
+  tags: [$DEPLOY_RUNNER]

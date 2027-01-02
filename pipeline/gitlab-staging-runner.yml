@@ -1,0 +1,12 @@
+# Included by pipeline/gitlab-staging.yml only when the CI/CD variable DEPLOY_RUNNER is set
+# (README, "A runner of your own for the deploys"). GitLab merges these keys into the jobs of the
+# same name, so the deploy to staging and the three tests on staging run on the runner that has
+# this tag.
+deploy:staging:
+  tags: [$DEPLOY_RUNNER]
+e2e:staging:
+  tags: [$DEPLOY_RUNNER]
+perf:staging:
+  tags: [$DEPLOY_RUNNER]
+dast:staging:
+  tags: [$DEPLOY_RUNNER]

@@ -83,14 +83,17 @@ The review is read-only: Codex runs in its read-only sandbox (`codex exec --sand
 Gemini with approvals on, which a non-interactive run refuses (`--approval-mode default`), and
 Claude Code with only its read tools (`--permission-mode dontAsk --allowedTools "Read,Grep,Glob"`).
 The script also fails if anything in the repository changed during the review. The tool must be
-installed and signed in (`pipeline/bootstrap.sh --agents=codex,gemini`), and it sends the design
+installed and signed in (`pipeline/bootstrap.sh --agents=codex,gemini`). Gemini CLI also refuses a
+folder it doesn't trust: start `gemini` in the project once and trust the folder (the review never
+does that for you). The tool sends the design
 doc, the diff and the files it reads to its vendor, so the human decides when it runs.
 
 **Small changes** take the fast lane in any tool (AGENTS.md, "Choose the lane"): mid-tier model, no
 design or plan, test first; CI checks the change stays small. **Contained changes** take the middle
 lane: a short design doc, one design review in a fresh session, no plan and no subagents.
 
-**Measuring usage:** `bash pipeline/ai-usage.sh` covers Claude Code per session in this repo. For
+**Measuring usage:** `bash pipeline/ai-usage.sh` covers Claude Code per session in this repo
+(`--folder <folder>` for sessions started in another folder). For
 the other tools, `DO_NOT_TRACK=1 npx --yes ccusage@20.1.2 daily` reads the local logs of Codex,
 Gemini CLI, Copilot CLI, OpenCode and other agents it detects, grouped by day.
 `bash pipeline/gate-stats.sh` lists, per merged pull/merge request, the lane, the CI runs and the

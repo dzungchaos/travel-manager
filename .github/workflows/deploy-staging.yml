@@ -1,4 +1,9 @@
 # After CI passes on main: build images -> push to GHCR -> scan -> deploy to staging -> smoke test.
+#
+# The jobs that must reach the cluster or the staging URL (the deploy and the three staging tests)
+# run on GitHub's runners, or on your own runner when the repository variable DEPLOY_RUNNER holds
+# one of its labels (README, "A runner of your own for the deploys"). The image build stays on
+# GitHub's runners.
 name: Deploy to staging
 
 on:
@@ -57,7 +62,7 @@ jobs:
   deploy:
     name: Deploy to staging
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     # Optional on GitHub Pro/Team/Enterprise: deployment history. See README "GitHub plan limits".
     # environment: staging
     steps:
@@ -78,7 +83,7 @@ jobs:
   e2e:
     name: End-to-end tests on staging
     needs: [build, deploy]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -101,7 +106,7 @@ jobs:
   perf:
     name: Performance check on staging (k6)
     needs: [build, deploy]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,7 +123,7 @@ jobs:
   dast:
     name: Security scan of staging (OWASP ZAP)
     needs: [build, deploy]
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.DEPLOY_RUNNER || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

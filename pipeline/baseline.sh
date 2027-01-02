@@ -2,6 +2,8 @@
 # For EXISTING projects: records the secrets and vulnerabilities that are already there, so
 # CI fails only on new ones. Run once when adopting the pipeline, then fix the backlog over time.
 #   bash pipeline/baseline.sh
+# With Java apps, build them (pipeline/check-java.sh) and run it again: the libraries inside a jar are
+# seen only once the jar exists. A second run adds only what the files below don't accept yet.
 # Writes .gitleaksignore, .trivyignore and .grype.yaml (protected files: review them, then
 # commit with PIPELINE_ALLOW_PROTECTED=1).
 . "$(dirname "$0")/lib.sh"
@@ -10,6 +12,7 @@ for tool in gitleaks trivy grype jq; do
   has "$tool" || fail "$tool is required. Run pipeline/bootstrap.sh (or .ps1) first."
 done
 
+apps=$(app_list)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 today=$(date +%Y-%m-%d)
@@ -69,5 +72,15 @@ if [ "$gvulns" -gt 0 ]; then
 else
   info "Grype found no HIGH/CRITICAL vulnerabilities with fixes."
 fi
+
+# CI also scans the built jars (scan-grype.sh --built), so what is in them belongs in the baseline.
+unbuilt=""
+while read -r name path; do
+  [ -n "$name" ] || continue
+  out=$(java_out "$path")
+  if [ -n "$out" ] && [ ! -d "$out" ]; then unbuilt="$unbuilt $name"; fi
+done <<<"$apps"
+[ -z "$unbuilt" ] ||
+  warn "Not built yet, so the libraries inside their jars are not in this baseline:$unbuilt. CI scans those jars. Run 'bash pipeline/check-java.sh', then this script again: it adds only what is new."
 
 info "Done. Review .gitleaksignore, .trivyignore and .grype.yaml, then commit them."
